@@ -602,6 +602,50 @@ var init_commerce = __esm({
   }
 });
 
+// functions/inventory.mjs
+var inventory_exports = {};
+__export(inventory_exports, {
+  reserveStock: () => reserveStock
+});
+function reserveStock(products, cart, now = Date.now()) {
+  if (!Array.isArray(cart) || cart.length < 1 || cart.length > 30)
+    throw Error("Choose between 1 and 30 items before ordering.");
+  const requested = /* @__PURE__ */ new Map();
+  const items = cart.map((row) => {
+    if (!row || typeof row.id !== "string" || !/^[a-zA-Z0-9_-]{2,80}$/.test(row.id) || !Object.hasOwn(products || {}, row.id) || typeof row.size !== "string" || !Number.isSafeInteger(row.qty) || row.qty < 1 || row.qty > 100)
+      throw Error("Please review your bag.");
+    const p = products[row.id];
+    const stock = p?.stock?.[row.size];
+    if (!p || p.status !== "published" || !Array.isArray(p.sizes) || !p.sizes.includes(row.size) || !Number.isSafeInteger(stock) || stock < 0 || !Number.isSafeInteger(p.price) || p.price < 100)
+      throw Error("Stock changed. Please review your bag.");
+    if (p.releaseAt > now) throw Error(p.name + " has not launched yet.");
+    const key = JSON.stringify([row.id, row.size]);
+    const quantity = (requested.get(key)?.qty || 0) + row.qty;
+    if (quantity > stock) throw Error("Stock changed. Please review your bag.");
+    requested.set(key, { p, size: row.size, qty: quantity });
+    return {
+      productId: p.id,
+      name: p.name,
+      color: p.color,
+      size: row.size,
+      qty: row.qty,
+      price: p.price,
+      image: p.image,
+      tile: p.tile ?? null
+    };
+  });
+  for (const { p, size, qty } of requested.values()) {
+    p.stock[size] -= qty;
+    p.updatedAt = Math.max(now, (p.updatedAt || 0) + 1);
+  }
+  return items;
+}
+var init_inventory = __esm({
+  "functions/inventory.mjs"() {
+    "use strict";
+  }
+});
+
 // functions/index.js
 var { onCall, HttpsError } = require("firebase-functions/v2/https");
 var { defineSecret } = require("firebase-functions/params");
@@ -698,6 +742,7 @@ exports.saveProduct = onCall({ region }, async (r) => {
     const old = s.products[p.id];
     if (old && old.updatedAt !== p.expectedUpdatedAt) fail("aborted", "Product or inventory changed; reopen the editor.");
     if (!old && p.expectedUpdatedAt !== null) fail("aborted", "Product no longer exists.");
+    clean.updatedAt = Math.max(Date.now(), (old?.updatedAt || 0) + 1);
     s.products[p.id] = clean;
     catalog(s, clean);
     addAudit(s, r, "Product saved", p.id);
@@ -712,6 +757,7 @@ exports.placeOrder = onCall({ region }, async (r) => {
   const { customer, cart, requestId } = r.data || {};
   if (r.auth.token.firebase?.sign_in_provider === "anonymous") fail("unauthenticated", "Sign in first.");
   const { quote: quote2 } = await Promise.resolve().then(() => (init_commerce(), commerce_exports));
+  const { reserveStock: reserveStock2 } = await Promise.resolve().then(() => (init_inventory(), inventory_exports));
   const email = r.auth.token.email;
   if (!validId2(requestId) || !customer || !Array.isArray(cart) || cart.length < 1 || cart.length > 30 || !text(customer.name, 100) || !text(customer.phone, 25) || !text(customer.address, 500) || !email || !/^\S+@\S+\.\S+$/.test(email)) fail("invalid-argument", "Invalid order information.");
   const uid = r.auth.uid, id = "ZOO-" + Date.now().toString(36).toUpperCase() + "-" + randomUUID().slice(0, 8).toUpperCase();
@@ -729,18 +775,13 @@ exports.placeOrder = onCall({ region }, async (r) => {
     } catch (e) {
       fail("failed-precondition", e.message);
     }
-    let total = 0;
-    const items = [];
-    for (const item of cart) {
-      if (!validId2(item.id) || !sizes2.includes(item.size) || !Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > 100) fail("invalid-argument", "Invalid cart item.");
-      const p = s2.products?.[item.id];
-      if (!p || p.status !== "published" || !p.sizes.includes(item.size) || p.stock[item.size] < item.qty) fail("failed-precondition", "Stock changed. Review your bag.");
-      p.stock[item.size] -= item.qty;
-      p.updatedAt = Date.now();
-      catalog(s2, p);
-      total += p.price * item.qty;
-      items.push({ productId: p.id, name: p.name, color: p.color, size: item.size, qty: item.qty, price: p.price, image: p.image, tile: p.tile ?? null });
+    let items;
+    try {
+      items = reserveStock2(s2.products, cart);
+    } catch (e) {
+      fail("failed-precondition", e.message);
     }
+    for (const item of cart) catalog(s2, s2.products[item.id]);
     let totals;
     try {
       totals = quote2(s2.products, cart, s2.commerce, customer.coupon);
@@ -772,6 +813,7 @@ exports.updateOrder = onCall({ region }, async (r) => {
     const o = s2.orders?.[id];
     if (!o) fail("not-found", "Order not found.");
     if (patch.expectedStatus && patch.expectedStatus !== o.status) fail("aborted", "Order changed. Please reopen it.");
+    if (patch.expectedUpdatedAt !== void 0 && patch.expectedUpdatedAt !== (o.updatedAt || o.createdAt || 0)) fail("aborted", "Order details changed. Please reopen it.");
     if (patch.status !== o.status) {
       if (["Cancelled", "Delivered"].includes(o.status)) fail("failed-precondition", "Completed orders cannot be reopened.");
       if (patch.status === "Cancelled") {
@@ -779,7 +821,7 @@ exports.updateOrder = onCall({ region }, async (r) => {
           const p = s2.products?.[item.productId];
           if (p) {
             p.stock[item.size] = (p.stock[item.size] || 0) + item.qty;
-            p.updatedAt = Date.now();
+            p.updatedAt = Math.max(Date.now(), (p.updatedAt || 0) + 1);
             catalog(s2, p);
           }
         }
@@ -793,7 +835,7 @@ exports.updateOrder = onCall({ region }, async (r) => {
     o.carrier = text(patch.carrier, 100);
     o.trackingNumber = text(patch.trackingNumber, 120);
     o.trackingUrl = trackingUrl;
-    o.updatedAt = Date.now();
+    o.updatedAt = Math.max(Date.now(), (o.updatedAt || o.createdAt || 0) + 1);
     customerOrder(s2, o);
     addAudit(s2, r, "Order updated", id);
     return s2;

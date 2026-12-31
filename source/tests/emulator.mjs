@@ -72,6 +72,17 @@ try{
  await fn.updateOrder.run({auth:adminAuth,data:{id:order.id,patch:{status:"Confirmed",payment:"Pending"}}});
  assert.equal((await (await read("store/customerOrders/"+uid+"/"+order.id,cust)).json()).status,"Confirmed");
  console.log("PASS: admin publication, customer order, retry-safe inventory and status sync through callable handlers.");
+ const one=[{id:productId,size:"M",qty:1}];
+ const race=await Promise.allSettled(["first","second"].map(suffix=>fn.placeOrder.run({auth:customerAuth,data:{...orderRequest.data,cart:one,requestId:tag+suffix,customer:{...orderRequest.data.customer,expectedTotal:45000}}})));
+ assert.equal(race.filter(r=>r.status==="fulfilled").length,1);
+ assert.equal((await (await read("store/catalog/"+productId)).json()).stock.M,0);
+ const latest=(await admin.database().ref("store/orders/"+order.id).get()).val();
+ const edits=await Promise.allSettled(["one","two"].map(carrier=>fn.updateOrder.run({auth:adminAuth,data:{id:order.id,patch:{status:latest.status,payment:latest.payment,carrier,expectedUpdatedAt:latest.updatedAt}}})));
+ assert.equal(edits.filter(r=>r.status==="fulfilled").length,1);
+ const current=(await admin.database().ref("store/products/"+productId).get()).val();
+ const saves=await Promise.allSettled([46000,47000].map(price=>fn.saveProduct.run({auth:adminAuth,data:{product:{...current,price,expectedUpdatedAt:current.updatedAt}}})));
+ assert.equal(saves.filter(r=>r.status==="fulfilled").length,1);
+ console.log("PASS: competing customers cannot oversell; stale simultaneous order and product edits are rejected.");
 }finally{
  await deleteApp(client);await admin.app().delete();
 }

@@ -1,3 +1,5 @@
+import {focusableElements,labelScrollRegions} from "./accessibility.mjs";
+import {cleanList} from "./firebase-session.mjs";
 import {loginFields,performLogin} from "./login.js";
 import {directPurchase,checkoutItems,bagAfterOrder} from "./checkout-items.mjs";
 import {productPath,productLink,carePanel,shareProduct,compareButton,compareBar,comparison,suggestions,savedAddresses,addressPage,resetForm} from "./customer-ui.js";
@@ -24,7 +26,7 @@ const logo=()=>`<a class="logo" href="#home" aria-label="${esc(content().brandNa
 let state={published:D.DEFAULT_CONTENT,products:{},orders:{},media:{},audit:[],revisions:{}},user=null,role=null,ready=false,error="";
 const shopKey=k=>D.isDemo()?"zoo-"+k:state.catalogPreview&&["cart","wishlist"].includes(k)?"zoo-samples-"+k:"zoo-live-"+k;
 let facets={},watches=get(shopKey("alerts"),[]),pin=get(shopKey("pin"),"");
-const readWishes=()=>get(shopKey("wishlist"),[]).map(w=>typeof w==="string"?{id:w,size:""}:w);
+const readWishes=()=>{const saved=get(shopKey("wishlist"),[]);return cleanList(Array.isArray(saved)?saved.map(w=>typeof w==="string"?{id:w,size:""}:w):[],"wishlist")};
 const saved=(id,size)=>wishlist.some(w=>w.id===id&&w.size===size);
 const inStock=w=>findProduct(w.id)?.stock?.[w.size]>0;
 function checkWatches(){
@@ -145,7 +147,7 @@ function productBody(p,quick=true,choice=selection){
  <div class="spread size-help"><strong>Select size</strong>${D.guideFor(p)?'<div>'+btn("Find my size","finder","size-link")+btn("Size guide","guide","size-link")+'</div>':""}</div>
  <div class="sizes">${p.sizes.map(s=>btn(esc(s),"size",(size===s?"selected ":"")+(p.stock[s]?"":"sold"),`aria-pressed="${s===size}" data-size="${esc(s)}" ${p.stock[s]?"":'title="Sold out · Select for alerts"'}`)).join("")}</div>
  <div class="spread availability">
- <div class="quantity">${btn("−","detail-down","",qty<=1?"disabled":"")}<span>${qty}</span>${btn("+","detail-up","",qty>=stock?"disabled":"")}</div>
+ <div class="quantity">${btn("−","detail-down","",'aria-label="Decrease quantity" '+(qty<=1?"disabled":""))}<span>${qty}</span>${btn("+","detail-up","",'aria-label="Increase quantity" '+(qty>=stock?"disabled":""))}</div>
  <span>${sold?"Sold out":size?stock+" available":"Choose your size"}</span></div>
  <div class="buy-slot"></div><div class="buy-buttons">${upcoming(p)?btn("Coming soon","add","btn",'disabled data-unlock="'+p.releaseAt+'"'):sold?btn(watching?"Stop stock alert":"Notify me when available","watch","btn"):btn("Add to bag","add","btn")+btn("Buy Now","buy-now","btn accent")}
  <button type="button" data-action="heart" class="wish-detail icon-btn ${done?"saved":""}" data-id="${esc(p.id)}" data-size="${esc(size||"")}" aria-label="${done?"Remove from wishlist":"Save to wishlist"}" aria-pressed="${done}">${icon("heart")}</button></div>
@@ -186,7 +188,7 @@ document.addEventListener("pointermove",e=>{
  const r=el.getBoundingClientRect();
  el.style.setProperty("--focus",((e.clientX-r.left)/r.width*100)+"% "+((e.clientY-r.top)/r.height*100)+"%");
 });
-let cart=get(shopKey("cart"),[]),wishlist=readWishes(),filter="All",search="",sort="new",menu=false,overlay=null,selection=null,authMode="signin",isBusy=false,checkoutId=null,toastTimer;
+let cart=cleanList(get(shopKey("cart"),[]),"bag"),wishlist=readWishes(),filter="All",search="",sort="new",menu=false,overlay=null,selection=null,authMode="signin",isBusy=false,checkoutId=null,toastTimer;
 const nav=()=>location.hash.slice(1)||"home";
 const products=()=>Object.values(state.products||{}).filter(p=>p.status==="published");
 const allOrders=()=>Object.values(state.orders||{}).sort((a,b)=>b.createdAt-a.createdAt);
@@ -276,7 +278,7 @@ let unmountGuide;
 function releaseGuide(){unmountGuide?.();unmountGuide=null}
 function closeOverlay(){releaseGuide();overlay=null;selection=pageId()?pageSelection:null;$("#overlay").innerHTML="";document.body.style.overflow="";$("#app").inert=false;(originButton?.isConnected?originButton:document.querySelector('[data-action="cart"]'))?.focus({preventScroll:true});originButton=null}
 const navLinks=(footer=false)=>content().navItems.filter(x=>x.visible).map(x=>btn(esc(x.label),"category","",`data-cat="${esc(x.category)}"`)).join("");
-function header(){const c=content();return (c.announcementVisible&&c.announcement?`<div class="announcement">${esc(c.announcement)}</div>`:"")+`<header class="header">${logo()}<nav class="main-nav" aria-label="Main navigation">${navLinks()}</nav><div class="header-actions">${iconBtn("search","Search products","search")}<div class="saved-nav">${iconBtn("heart","Wishlist","wishlist")}${watches.some(inStock)?'<span aria-label="Back in stock" class="stock-dot"></span>':""}</div>${iconBtn("user","My account","account")}<button class="icon-btn" aria-label="Shopping bag, ${cartCount()} items" data-action="cart">${icon("bag")}<span class="count">${cartCount()}</span></button>${iconBtn("menu","Open navigation","menu")}</div></header>`+(menu?`<nav class="mobile-nav">${navLinks()}${btn("My account","account","")}${c.footerAdminLink?'<a class="nav-admin" href="admin.html">Admin workspace</a>':""}</nav>`:"")}
+function header(){const c=content();return (c.announcementVisible&&c.announcement?`<div class="announcement">${esc(c.announcement)}</div>`:"")+`<header class="header">${logo()}<nav class="main-nav" aria-label="Main navigation">${navLinks()}</nav><div class="header-actions">${iconBtn("search","Search products","search")}<div class="saved-nav">${iconBtn("heart","Wishlist","wishlist")}${watches.some(inStock)?'<span aria-label="Back in stock" class="stock-dot"></span>':""}</div>${iconBtn("user","My account","account")}<button class="icon-btn" aria-label="Shopping bag, ${cartCount()} items" data-action="cart">${icon("bag")}<span class="count">${cartCount()}</span></button>${iconBtn("menu","Open navigation","menu",`aria-controls="mobile-navigation" aria-expanded="${menu}"`)}</div></header>`+(menu?`<nav id="mobile-navigation" class="mobile-nav" aria-label="Mobile menu">${navLinks()}${btn("My account","account","")}${c.footerAdminLink?'<a class="nav-admin" href="admin.html">Admin workspace</a>':""}</nav>`:"")}
 function footer(){const c=content();return `<footer class="footer"><div class="footer-inner"><div>${logo()}<p>${esc(c.tagline)}</p>${c.contactEmail?`<a href="mailto:${esc(c.contactEmail)}">${esc(c.contactEmail)}</a>`:""}${c.contactPhone?`<a href="tel:${esc(c.contactPhone)}">${esc(c.contactPhone)}</a>`:""}</div><div><h3>${esc(c.footerShop)}</h3>${navLinks(true)}</div><div><h3>${esc(c.footerAccount)}</h3>${btn("My account","account","")}${btn("Order history","orders","")}${btn("Wishlist","wishlist","")}</div><div><h3>${esc(c.footerInfo)}</h3>${btn("Store information","info","")}${btn("Shipping","policy","",'data-id="shipping"')}${btn("Returns","policy","",'data-id="return"')}${btn("Privacy","policy","",'data-id="privacy"')}${c.instagram?`<a href="${esc(c.instagram)}" target="_blank" rel="noopener noreferrer">Instagram</a>`:""}${c.footerAdminLink?'<a href="admin.html" class="admin-footer-link">Admin workspace</a>':""}</div></div><div class="footer-bottom"><p>© ${new Date().getFullYear()} ${esc(c.brandName)}</p><span class="demo-note">${D.isDemo()?"Preview mode · illustrative products and prices":""}</span></div></footer>`}
 function card(p,size=""){
  const loved=saved(p.id,size);
@@ -448,8 +450,8 @@ function checkout(){
  }).join("")}${pricing()}<p style="color:var(--muted);font-size:.8rem;margin-top:10px">${esc(content().checkoutNote)}</p></aside></div></main>`;
 }
 function invoice(o){return '<div id="print-invoice"><div class="spread"><img src="'+esc(safe(content().logo))+'" alt="'+esc(content().brandName)+'" style="width:115px"><div style="text-align:right"><h2 style="padding:0;margin:0">ORDER BILL</h2><p>'+esc(o.id)+'<br>'+date(o.createdAt)+'</p></div></div><hr><p><strong>Bill to:</strong><br>'+esc(o.customer.name)+'<br>'+esc(o.customer.email)+'<br>'+esc(o.customer.address)+'</p><div style="margin:20px 0">'+o.items.map(i=>'<div class="spread" style="border-bottom:1px solid var(--line);padding:10px 0"><div><strong>'+esc(i.name)+(i.color?" · "+esc(i.color):"")+'</strong><p>Size '+esc(i.size)+' · '+i.qty+' × '+money(i.price)+'</p></div><strong>'+money(i.price*i.qty)+'</strong></div>').join("")+'</div>'+breakdown(o)+'<div class="spread"><h3>Total</h3><h3>'+money(o.total)+'</h3></div><p>Payment: '+esc(o.payment)+'</p><p style="font-size:.8rem;color:var(--muted);margin-top:18px">'+(D.isDemo()?"SAMPLE — not a valid tax invoice.":"Order bill. Tax registration and billing terms must be configured before official tax invoice issuance.")+'</p></div><div class="toolbar" style="margin-top:20px">'+btn("Print / Save PDF","print","btn")+'</div>'}
-function renderOverlay(){const bagScroll=$(".drawer")?.scrollTop||0;releaseGuide();const container=$("#overlay");$("#app").inert=!!overlay;if(!overlay){container.innerHTML="";document.body.style.overflow="";return}let body="",drawer=false;
-if(overlay.type==="cart"){drawer=true;body='<h2>Your bag ('+cartCount()+')</h2>'+(cart.length?cart.map((c,i)=>{const p=findProduct(c.id);return p?'<div class="cart-line">'+photo(p)+'<div><strong>'+esc(p.name)+'</strong><p>'+esc(p.color)+' · '+esc(c.size)+'</p><div class="quantity" style="margin-top:7px">'+btn("−","qty-down","","data-index="+i)+'<span>'+c.qty+'</span>'+btn("+","qty-up","","data-index="+i)+'</div></div><div><strong>'+money(p.price*c.qty)+'</strong>'+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div></div>':'<div class="notice">A product is no longer available. '+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div>'}).join("")+'<div class="cart-total">'+pricing(false)+(state.commerce?.combo?.enabled?btn("Build my combo","combo","text-link"):"")+'<p style="font-size:.83rem;color:var(--muted)">No online payment is collected.</p>'+btn("Proceed to checkout","checkout","btn")+'</div>':'<div class="empty"><h3>Your bag is empty</h3>'+btn("Explore collection","category","btn",'data-cat="All"')+'</div>')}
+function renderOverlay(){labelScrollRegions($("#app"));const bagScroll=$(".drawer")?.scrollTop||0;releaseGuide();const container=$("#overlay");$("#app").inert=!!overlay;if(!overlay){container.innerHTML="";document.body.style.overflow="";return}let body="",drawer=false;
+if(overlay.type==="cart"){drawer=true;body='<h2>Your bag ('+cartCount()+')</h2>'+(cart.length?cart.map((c,i)=>{const p=findProduct(c.id);return p?'<div class="cart-line">'+photo(p)+'<div><strong>'+esc(p.name)+'</strong><p>'+esc(p.color)+' · '+esc(c.size)+'</p><div class="quantity" style="margin-top:7px">'+btn("−","qty-down","",'aria-label="Decrease quantity" data-index="'+i+'"')+'<span>'+c.qty+'</span>'+btn("+","qty-up","",'aria-label="Increase quantity" data-index="'+i+'"')+'</div></div><div><strong>'+money(p.price*c.qty)+'</strong>'+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div></div>':'<div class="notice">A product is no longer available. '+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div>'}).join("")+'<div class="cart-total">'+pricing(false)+(state.commerce?.combo?.enabled?btn("Build my combo","combo","text-link"):"")+'<p style="font-size:.83rem;color:var(--muted)">No online payment is collected.</p>'+btn("Proceed to checkout","checkout","btn")+'</div>':'<div class="empty"><h3>Your bag is empty</h3>'+btn("Explore collection","category","btn",'data-cat="All"')+'</div>')}
 if(overlay.type==="product"){const p=findProduct(overlay.id);if(!p){closeOverlay();return}body=productBody(p)}
 if(overlay.type==="finder"){
  const p=findProduct(overlay.id),guide=D.guideFor(p);
@@ -584,7 +586,7 @@ function connectShopping(u){
  if(previewMode||D.isDemo())return;
  stopShopping.forEach(stop=>stop());stopShopping=[];syncNotice=false;
  syncOwner=D.canSync()&&!state.catalogPreview&&!state.catalogLoading&&u?.uid||"";
- cart=get(shopKey("cart"),[]);wishlist=readWishes();
+ cart=cleanList(get(shopKey("cart"),[]),"bag");wishlist=readWishes();
  if(!syncOwner)return;
  for(const [kind,local,key] of [["bag",cart,"cart"],["wishlist",wishlist,"wishlist"]]){
   stopShopping.push(D.watchShopping(kind,local,items=>{
@@ -851,8 +853,8 @@ function returnToProduct(){
  renderOverlay();
  document.querySelector('[data-action="guide"]')?.focus();
 }
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&overlay){if(["guide","finder"].includes(overlay.type))returnToProduct();else closeOverlay()}if(e.key==="Tab"&&overlay){const nodes=[...$("#overlay").querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),a[href]")];if(nodes.length){if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}}}});
-window.addEventListener("storage",e=>{if(syncOwner)return;if(e.key===shopKey("cart")||e.key===shopKey("wishlist")){cart=get(shopKey("cart"),[]);wishlist=readWishes();if(!$("#checkout-form")?.contains(document.activeElement))render()}});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&overlay){if(["guide","finder"].includes(overlay.type))returnToProduct();else closeOverlay()}if(e.key==="Tab"&&overlay){const nodes=focusableElements($("#overlay"));if(nodes.length){if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}}}});
+window.addEventListener("storage",e=>{if(syncOwner)return;if(e.key===shopKey("cart")||e.key===shopKey("wishlist")){cart=cleanList(get(shopKey("cart"),[]),"bag");wishlist=readWishes();if(!$("#checkout-form")?.contains(document.activeElement))render()}});
 window.addEventListener("hashchange",()=>{overlay=null;document.body.style.overflow="";render();window.scrollTo({top:0,behavior:"instant"})});
 if(previewMode){window.addEventListener("message",e=>{if(e.origin===location.origin&&e.source===window.parent&&e.data?.type==="zoo-preview"){previewContent=normalizeContent(e.data.content);render()}});document.body.classList.add("preview-mode");window.parent.postMessage({type:"zoo-preview-ready"},location.origin)}
 function refreshReleases(){

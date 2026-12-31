@@ -8,6 +8,8 @@ Use Node.js 22 for the Firebase backend. Run `npm ci` and `npm run dev`, then op
 
 The storefront and staff workspace share the `zoo-clothing` project with separate Firebase Auth sessions. Both support email/password and Google. The public config lives in `web/config.js`. Only authenticated staff with the `admin` claim may enter the workspace. The example catalogue is for browsing and never becomes live stock. Its bag and wishlist stay separate from real ones.
 
+For an isolated browser walkthrough, run `npm run build`, then `node scripts/preview.mjs --port 4175 --demo`. Open `http://127.0.0.1:4175/index.html` or `/admin.html`. This local-only flag disables the Firebase configuration response; demo changes stay in this browser and no orders or invoice emails are sent. It does not change the production configuration.
+
 `npm test` builds the browser SDK and Worker, then runs UI, shopping, session and upload checks. After `npm ci --prefix functions`, use the Firebase CLI with a compatible JDK to run the local integration tests.
 
 ```sh

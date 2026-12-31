@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "npm run build && node tests/connected-apps.mjs && node tests/customer.mjs && node tests/firebase.mjs",
+    "test": "npm run build && node tests/inventory.mjs && node tests/connected-apps.mjs && node tests/customer.mjs && node tests/firebase.mjs",
     "build:ui": "node -e \"require('fs').copyFileSync('functions/measurements.mjs','web/measurements.mjs')\" && tsc --noEmit && esbuild size-guide.tsx --bundle --minify --format=esm --outfile=web/size-guide.js && tailwindcss -i styles/size-guide.css -o web/size-guide.css --minify && node -e \"require('fs').copyFileSync('functions/commerce.mjs','web/commerce.mjs')\" && esbuild bulk-entry.js --bundle --format=esm --minify --outfile=web/bulk.js && tailwindcss -c rail.config.cjs -i styles/rail.css -o web/rail.css --minify",
     "dev": "node scripts/build.mjs && node scripts/preview.mjs"
   },

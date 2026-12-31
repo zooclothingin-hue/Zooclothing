@@ -9,7 +9,9 @@ createServer(async(req,res)=>{
  try{
   const method=req.method,body=["GET","HEAD"].includes(method)?undefined:req;
   const request=new Request("http://"+req.headers.host+req.url,{headers:req.headers,method,body,duplex:"half"});
-  const response=await worker.fetch(request,env);
+  const response=args.includes("--demo")&&new URL(request.url).pathname==="/config.js"
+   ?new Response("window.ZOO_CONFIG={firebase:null};",{headers:{"Content-Type":"text/javascript","Cache-Control":"no-store"}})
+   :await worker.fetch(request,env);
   res.writeHead(response.status,Object.fromEntries(response.headers));
   res.end(Buffer.from(await response.arrayBuffer()));
  }catch{res.writeHead(500).end()}
