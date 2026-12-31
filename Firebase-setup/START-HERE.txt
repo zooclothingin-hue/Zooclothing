@@ -1,0 +1,84 @@
+ZOO CLOTHING     /     FIREBASE ACTIVATION
+Project   zoo-clothing
+Store     https://zoo-clothing-wear-your-vibe.feyrhea131072.chatgpt.site/index.html
+Admin     https://zoo-clothing-wear-your-vibe.feyrhea131072.chatgpt.site/admin.html
+
+The website has already been deployed privately. This package only prepares its
+Firebase backend. It includes no passwords, Cloudinary secrets or private keys.
+Use a trusted computer and your own authorized Firebase project account.
+
+1   PROTECT REALTIME DATABASE FIRST
+
+Open https://console.firebase.google.com/project/zoo-clothing/database
+Select zoo-clothing-default-rtdb and open Rules. Keep a backup of the current
+rules. If this database serves other apps, merge their rules before publishing.
+For a dedicated ZOO database, paste the entire contents of zoo.rules.json into
+Rules and choose Publish. Keep the zooRules/v1 path empty. The site tests that
+this empty path is readable while private shopping data requires authentication.
+Reload the store. This check alone does not replace keeping the rules secure.
+
+2   TURN ON LOGIN
+
+Open https://console.firebase.google.com/project/zoo-clothing/authentication/providers
+Enable Email/Password and Google. Choose the support email and save.
+In Authentication > Settings > Authorized domains add this exact hostname
+
+zoo-clothing-wear-your-vibe.feyrhea131072.chatgpt.site
+
+Sign in once with the chosen shop owner's account. In Authentication > Users,
+check that the email belongs to the intended owner and copy the User UID.
+A customer does not gain staff access just by signing in.
+
+3   DEPLOY STORE OPERATIONS
+
+Cloud Functions deployment requires a billing-enabled Blaze project. Review
+costs with the owner before enabling billing. No billing changes are automatic.
+Use Node.js 22, npm and the Firebase CLI. Extract the zip, open a terminal in
+the folder containing firebase.json and run each of the following lines.
+
+npm install -g firebase-tools
+firebase login
+npm ci --prefix functions
+firebase deploy --project zoo-clothing --only "functions:saveProduct,functions:placeOrder,functions:updateOrder,functions:publishContent,functions:removeMedia,functions:setZones,functions:business,functions:editAddress"
+
+This deploys only the core ZOO functions in asia-south1. Do not deploy Hosting.
+The Cloudinary product upload service runs on the existing website server.
+
+4   GRANT STORE ADMIN ACCESS TO THE INTENDED OWNER
+
+On the same trusted machine, use Application Default Credentials authorized to
+manage users in zoo-clothing. If you use a service account, keep its key outside
+this folder. Set GOOGLE_APPLICATION_CREDENTIALS locally to its full path.
+Do not send credentials through chat or put them in the website. Never upload
+the local admin script as a callable function. Run from this extracted folder
+
+node set-admin.cjs
+
+Paste the verified UID at the prompt. Check the displayed email and UID before
+confirming. The script keeps existing custom claims. Sign out of the admin
+page, then sign back in. Use a separate customer account to test checkout.
+
+5   VERIFY THE STORE
+
+Upload a small JPG or WebP from Saved photos and select it on a product.
+Set price, sizes and stock, then publish. Check the customer site on refresh.
+Add delivery PIN areas, confirm that a customer order appears in the admin
+workspace and check that an order update reaches that customer. Use test data
+until all of these checks pass. Sample products cannot be ordered.
+
+OPTIONAL   REVIEW PHOTOS AND BILL EMAIL
+
+The product uploader uses encrypted settings on the website host. These do not
+transfer to Firebase. To enable the separate customer review function, set
+the three values interactively in Firebase Secret Manager. Rotate any secret
+shared in chat and update server settings together. Do not edit browser code.
+
+firebase functions:secrets:set CLOUDINARY_NAME --project zoo-clothing
+firebase functions:secrets:set CLOUDINARY_KEY --project zoo-clothing
+firebase functions:secrets:set CLOUDINARY_SECRET --project zoo-clothing
+firebase deploy --only functions:submitReview --project zoo-clothing
+
+Invoice delivery requires your existing EmailJS service and template. Set
+EMAILJS_SERVICE_ID, EMAILJS_TEMPLATE_ID, EMAILJS_PUBLIC_KEY and EMAILJS_PRIVATE_KEY
+using the same Firebase secrets command, then deploy only functions:sendInvoice.
+Neither optional integration is enabled by the core deployment above.

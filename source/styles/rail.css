@@ -1,0 +1,34 @@
+@tailwind utilities;
+.zoo-rail{--color-foreground:#101010;--color-muted-foreground:#66695e}
+.zoo-rail [data-slot]{background:linear-gradient(145deg,#f0f1e9,#e7e9df);border:1px solid #dedfd5;border-radius:5px}
+.zoo-rail :is(button:not(.btn),p,h3,ul){margin:0}
+.zoo-rail ul{list-style:none;padding:0}
+.zoo-rail [data-garment],.zoo-rail [aria-current]{padding:0}
+.zoo-rail [id$="-caption"] p:first-child{font-size:1.1rem;font-weight:650;letter-spacing:-.025em}
+.zoo-rail [id$="-caption"] p+p{margin-top:7px}
+.zoo-rail [role=dialog]{z-index:105;overscroll-behavior:contain;background:#f7f7f3ed}
+.zoo-rail [role=dialog]>button{background:#fff;color:#191a14;min-height:40px;position:fixed}
+.zoo-rail .rail-shop{background:#151610;color:#fff;margin-top:8px;align-self:center}
+.zoo-rail .rail-shop:hover{color:var(--olive)}
+.zoo-rail .rail-detail{margin:auto}
+.zoo-rail .rail-detail li{border:1px solid #c4c6bb}
+.zoo-rail .rail-detail h3{overflow-wrap:anywhere;font-weight:650}
+#new-collection{scroll-margin-top:80px}
+.rail-placeholder{height:420px;background:#eceee5}
+@media(min-width:768px){.zoo-rail .rail-shop{align-self:flex-start}}
+@media(max-width:767px){
+ .zoo-rail .rail-figure{height:min(42svh,360px)}
+ .zoo-rail .rail-detail{grid-template-columns:minmax(0,1fr);gap:10px;padding-top:18px}
+ .zoo-rail .rail-detail>div+div{gap:10px}
+ .zoo-rail .rail-detail ul{justify-content:center}
+ .zoo-rail .rail-detail h3{font-size:1.4rem}
+ .zoo-rail [data-slot] [role=group]:not([data-stage]){flex-wrap:wrap;padding-inline:14px}
+}
+/* The existing shop disables Tailwind's global reset. Initialise transforms only inside the rail. */
+:where(.zoo-rail *){--tw-translate-x:0;--tw-translate-y:0;--tw-rotate:0;--tw-skew-x:0;--tw-skew-y:0;--tw-scale-x:1;--tw-scale-y:1;--tw-ring-offset-shadow:0 0 #0000;--tw-ring-shadow:0 0 #0000;--tw-shadow:0 0 #0000}
+.zoo-rail [data-face=side] img[src^="assets/rail-"]{height:74%;filter:drop-shadow(5px 10px 5px #10120b22)}
+.zoo-rail [data-face=side] img[src="assets/rail-4-side.webp"]{height:92%}
+.zoo-rail [data-face=side] img[src="assets/rail-6-side.webp"]{height:24%}
+.zoo-rail [data-face=side] img[src="assets/rail-3-side.webp"],.zoo-rail [data-face=side] img[src="assets/rail-5-side.webp"]{height:79%}
+.zoo-rail [data-slot] [id$="-caption"]{max-width:100%;overflow-wrap:anywhere}
+.zoo-rail [data-garment]:focus-visible{outline:2px solid #657645}

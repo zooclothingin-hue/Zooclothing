@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "../web/firebase-session.mjs";
+import {loginFields} from "../web/login.js";
+import {photoRequest} from "../worker/photos.js";
+import worker from "../dist/server/index.js";
+const cloud="test",env={CLOUDINARY_NAME:cloud,CLOUDINARY_KEY:"example-key",CLOUDINARY_SECRET:"example-secret"};
+const sdk={
+ initializeApp:(c,name)=>({name}),getAuth:app=>app.name,getDatabase:(app,url)=>url,getFunctions:(app,region)=>region,
+ GoogleAuthProvider:class{setCustomParameters(params){this.params=params}},
+ signInWithPopup:(app,provider)=>[app,provider.params]
+};
+const cfg={firebase:{databaseURL:"https://example.invalid"},functionsRegion:"asia-south1"};
+const shop=connectFirebase(sdk,cfg,false),admin=connectFirebase(sdk,cfg,true);
+assert.notEqual(shop.auth,admin.auth);
+assert.equal(shop.db,admin.db);
+assert.equal(shop.functions,"asia-south1");
+assert.deepEqual(await googleLogin(sdk,shop.auth),["zoo-store",{prompt:"select_account"}]);
+assert.match(authError({code:"auth/unauthorized-domain"}).message,/Google/);
+for(const reg of [true,false])assert.match(loginFields(reg),/type="button"[^>]*data-action="google-login"/);
+const item={id:"Tee-01",size:"M",qty:3},bag=[item];
+assert.deepEqual(cleanList([...bag,null,{...item,qty:-1},{...item,id:"not/elegible"}],"bag"),bag);
+assert.deepEqual(mergeList(bag,[{...item,qty:1}],"bag"),[{...item,qty:1}]);
+assert.deepEqual(cleanList(bag,"wishlist"),[{id:item.id,size:item.size}]);
+const deny=()=>Response.json({error:"Permission denied"},{status:401});
+const publicRead=()=>Response.json(null);
+assert.equal(await checkPrivacy(shop.db,publicRead),false);
+assert.equal(await checkPrivacy(shop.db,deny),false);
+assert.equal(await checkPrivacy(shop.db,()=>{throw Error()}),false);
+assert.equal(await checkPrivacy(shop.db,path=>path.includes("zooRules")?publicRead():deny()),true);
+console.log("PASS: separate customer and admin sign-ins, Google chooser, shopping lists and database privacy checks.");
+const root="https://example.invalid";
+const req=(path,opts)=>new Request(root+path,opts);
+for(const p of ["/","/index.html","/admin","/admin.html","/admin/","/client/","/firebase-web.js","/login.js","/firebase-session.mjs","/config.js"]){
+ const r=await worker.fetch(req(p),env);
+ assert.equal(r.status,200,p);
+ const content=await r.text();
+ assert.ok(content.length>30);
+ for(const secret of [env.CLOUDINARY_KEY,env.CLOUDINARY_SECRET])assert.ok(!content.includes(secret));
+}
+for(const url of ["/.env","/worker/photos.js","/database.rules.json","/functions/index.js"])
+ assert.equal((await worker.fetch(req(url),env)).status,404);
+const path="/api/photos",options={method:"POST",headers:{authorization:"Bearer local-test"}};
+assert.equal((await worker.fetch(req(path,{method:"POST"}),env)).status,401);
+assert.equal((await worker.fetch(req(path,options),env)).status,401);
+assert.equal((await photoRequest(req(path,options),env,()=>false)).status,403);
+assert.equal((await photoRequest(req(path,{method:"POST",headers:{origin:"https://other.invalid"}}),env,()=>true)).status,403);
+assert.equal((await photoRequest(req(path,options),{},()=>true)).status,503);
+assert.equal((await photoRequest(req(path,options),env,()=>true)).status,400);
+const form=type=>{
+ const body=new FormData();body.append("file",new Blob(["image sample"],{type}),"item.webp");
+ return req(path,{...options,body});
+};
+assert.equal((await photoRequest(form("image/svg+xml"),env,()=>true)).status,400);
+let signed;
+const photo=await photoRequest(form("image/webp"),env,()=>true,(url,{body})=>{
+ const public_id=body.get("public_id");
+ signed=body.get("signature");
+ return Response.json({resource_type:"image",bytes:42,public_id,secure_url:"https://res.cloudinary.com/test/image/upload/v1/"+public_id+".webp"});
+});
+assert.match(signed,/^[a-f0-9]{64}$/);
+assert.equal(photo.status,200);
+const record=await photo.json();
+assert.equal(record.publicId,"zoo-clothing/public/"+record.id);
+assert.deepEqual(Object.keys(record).sort(),["createdAt","id","publicId","size","url"]);
+console.log("PASS: built app routes, private files, upload authorization, file validation and simulated signed Cloudinary upload.");

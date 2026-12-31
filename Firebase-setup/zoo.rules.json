@@ -1,0 +1,118 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "addresses": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.admin !== true && auth.token.firebase.sign_in_provider !== 'anonymous'"
+      }
+    },
+    "store": {
+      "published": {
+        ".read": true
+      },
+      "catalog": {
+        ".read": true
+      },
+      "products": {
+        ".read": "auth != null && auth.token.admin === true"
+      },
+      "orders": {
+        ".read": "auth != null && auth.token.admin === true"
+      },
+      "customerOrders": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid"
+        }
+      },
+      "media": {
+        ".read": "auth != null && auth.token.admin === true",
+        "$photo": {
+          ".write": "auth != null && auth.token.admin === true && !data.exists() && newData.exists()",
+          ".validate": "$photo.matches(/^[a-f0-9-]{36}$/) && newData.hasChildren(['id','publicId','url','alt','size','createdAt'])",
+          "id": {
+            ".validate": "newData.isString() && newData.val() === $photo"
+          },
+          "publicId": {
+            ".validate": "newData.val() === 'zoo-clothing/public/' + $photo"
+          },
+          "url": {
+            ".validate": "newData.isString() && newData.val().beginsWith('https://res.cloudinary.com/g69hlfos/image/upload/') && newData.val().contains('/zoo-clothing/public/' + $photo + '.') && newData.val().length < 2048"
+          },
+          "alt": {
+            ".validate": "newData.isString() && newData.val().length <= 150"
+          },
+          "size": {
+            ".validate": "newData.isNumber() && newData.val() > 0 && newData.val() <= 8388608"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      },
+      "audit": {
+        ".read": "auth != null && auth.token.admin === true"
+      },
+      "revisions": {
+        ".read": "auth != null && auth.token.admin === true"
+      },
+      "zones": {
+        ".read": true
+      },
+      "reviews": {
+        ".read": true
+      },
+      "commerce": {
+        ".read": true
+      }
+    },
+    "shopping": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
+        "bag": {
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
+          ".validate": "newData.hasChildren()",
+          "$row": {
+            ".validate": "$row.matches(/^(0|[1-9][0-9]{0,2})$/) && newData.hasChildren(['id', 'size', 'qty'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{2,80}$/)"
+            },
+            "size": {
+              ".validate": "newData.isString() && newData.val().length <= 20 && newData.val().length > 0"
+            },
+            "qty": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 100 && newData.val() % 1 === 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "wishlist": {
+          ".write": "auth != null && auth.uid === $uid && auth.token.firebase.sign_in_provider !== 'anonymous'",
+          ".validate": "newData.hasChildren()",
+          "$row": {
+            ".validate": "$row.matches(/^(0|[1-9][0-9]{0,2})$/) && newData.hasChildren(['id', 'size'])",
+            "id": {
+              ".validate": "newData.isString() && newData.val().matches(/^[a-zA-Z0-9_-]{2,80}$/)"
+            },
+            "size": {
+              ".validate": "newData.isString() && newData.val().length <= 20"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
+    "zooRules": {
+      "v1": {
+        ".read": true
+      }
+    }
+  }
+}
