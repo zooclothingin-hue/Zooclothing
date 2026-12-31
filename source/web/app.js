@@ -751,7 +751,7 @@ case"confirmation":case"tracking":{
  break;
 }
 case"invoice":showOverlay("invoice",{id});break;
-case"print":{const w=window.open("","_blank");if(!w){toast("Allow pop-ups to print the invoice.");break}w.document.write('<!doctype html><html><head><title>Order bill</title><style>body{font:16px Arial;max-width:700px;margin:40px auto;padding:20px}.spread{display:flex;justify-content:space-between;gap:16px}img{max-width:115px}p{line-height:1.5}</style></head><body>'+$("#print-invoice").innerHTML.replace(/src="(assets\/[^"]+)"/g,(_,p)=>'src="'+new URL(p,location.href).href+'"')+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),250);break}
+case"print":{const w=window.open("","_blank");if(!w){toast("Allow pop-ups to print the invoice.");break}w.opener=null;w.document.write('<!doctype html><html><head><title>Order bill</title><style>body{font:16px Arial;max-width:700px;margin:40px auto;padding:20px}.spread{display:flex;justify-content:space-between;gap:16px}img{max-width:115px}p{line-height:1.5}</style></head><body>'+$("#print-invoice").innerHTML.replace(/src="(assets\/[^"]+)"/g,(_,p)=>'src="'+new URL(p,location.href).href+'"')+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),250);break}
 case"info":showOverlay("info");break;case"policy":showOverlay("policy",{id});break;case"reload":location.reload();break;default:break}});
 document.addEventListener("input",e=>{const t=e.target;if(t.form?.id==="size-finder")t.form.querySelector(".size-result").textContent="";if(t.id==="delivery-pin"){t.closest(".pin-box").querySelector("p").textContent="";if(t.value.length===6)checkPin(t)}
  if(t.form?.id==="shop-filters"){facets[t.name]=t.value;refreshResults();return}

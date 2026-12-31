@@ -12,5 +12,7 @@ window.ZOO_CONFIG = {
     measurementId: "G-J61MMMRGQG"
   },
   functionsRegion: "asia-south1",
-  cloudinary: { cloudName: "g69hlfos", uploadPath: "/api/photos" }
+  // GitHub Pages serves static files only; use the admin-only Firebase
+  // signing functions there. The Worker host provides /api/photos itself.
+  cloudinary: { cloudName: "g69hlfos", uploadPath: location.hostname === "zooclothingin-hue.github.io" ? null : "/api/photos" }
 };

@@ -11,8 +11,10 @@ export default {
   const [type,bytes]=file;
   const data=request.method==="HEAD"?null:Uint8Array.from(atob(bytes),c=>c.charCodeAt(0));
   return new Response(data,{headers:{
-   "Content-Type":type,"X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin",
-   "Cache-Control":type.startsWith("image/")?"private, max-age=86400":"no-cache"
+   "Content-Type":type,"X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer",
+   "X-Frame-Options":"SAMEORIGIN","Content-Security-Policy":"base-uri 'self'; object-src 'none'; frame-ancestors 'self'",
+   "Permissions-Policy":"camera=(), microphone=(), geolocation=()",
+   "Cache-Control":type.startsWith("image/")?"private, max-age=86400":type.startsWith("text/html")?"no-store":"no-cache"
   }});
  }
 };

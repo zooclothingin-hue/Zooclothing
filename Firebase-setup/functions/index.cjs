@@ -9,7 +9,7 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// functions/measurements.mjs
+// source/functions/measurements.mjs
 var measurements_exports = {};
 __export(measurements_exports, {
   cleanGuide: () => cleanGuide,
@@ -43,7 +43,7 @@ function cleanGuide(guide, sizes3, category) {
 }
 var fieldsByCategory, measurements, waistSizes, fieldsFor;
 var init_measurements = __esm({
-  "functions/measurements.mjs"() {
+  "source/functions/measurements.mjs"() {
     "use strict";
     fieldsByCategory = {
       "T-shirts": ["chest", "shoulder", "sleeve", "length"],
@@ -58,7 +58,7 @@ var init_measurements = __esm({
   }
 });
 
-// functions/shopping.mjs
+// source/functions/shopping.mjs
 var shopping_exports = {};
 __export(shopping_exports, {
   angles: () => angles,
@@ -88,14 +88,14 @@ function zonesData(z) {
 }
 var fits, angles;
 var init_shopping = __esm({
-  "functions/shopping.mjs"() {
+  "source/functions/shopping.mjs"() {
     "use strict";
     fits = ["Regular", "Oversized", "Relaxed", "Slim", "Boxy", "Wide leg", "One size"];
     angles = ["Back", "Side", "Fabric"];
   }
 });
 
-// functions/customer-tools.mjs
+// source/functions/customer-tools.mjs
 var customer_tools_exports = {};
 __export(customer_tools_exports, {
   changeBook: () => changeBook,
@@ -163,14 +163,14 @@ function changeBook(book, action, id, fields) {
 }
 var trimmed, normal;
 var init_customer_tools = __esm({
-  "functions/customer-tools.mjs"() {
+  "source/functions/customer-tools.mjs"() {
     "use strict";
     trimmed = (v, max) => typeof v === "string" ? v.trim().slice(0, max) : "";
     normal = (s) => String(s).toLowerCase().replace(/t[\s-]*shirts?/g, "tshirt").replace(/[^a-z0-9]+/g, " ").trim();
   }
 });
 
-// functions/content-model.mjs
+// source/functions/content-model.mjs
 var content_model_exports = {};
 __export(content_model_exports, {
   CATEGORIES: () => CATEGORIES,
@@ -277,7 +277,7 @@ function validateContent(input, { allowData = false } = {}) {
 }
 var CATEGORIES, SECTIONS, FIT_KINDS, FIT_CUTS, guideCopy, DEFAULT_FITS, DEFAULT_CONTENT, TEXT_LIMITS, IMAGES, validImage, clone;
 var init_content_model = __esm({
-  "functions/content-model.mjs"() {
+  "source/functions/content-model.mjs"() {
     "use strict";
     CATEGORIES = ["T-shirts", "Hoodies", "Bottoms", "Accessories", "Shirts"];
     SECTIONS = ["ticker", "categories", "featured", "promo", "fits"];
@@ -379,7 +379,7 @@ var init_content_model = __esm({
   }
 });
 
-// functions/commerce.mjs
+// source/functions/commerce.mjs
 var commerce_exports = {};
 __export(commerce_exports, {
   active: () => active,
@@ -586,7 +586,7 @@ function importRows(rows, products = {}, now = Date.now()) {
 }
 var sizes, check, num, validId, active, upcoming;
 var init_commerce = __esm({
-  "functions/commerce.mjs"() {
+  "source/functions/commerce.mjs"() {
     "use strict";
     init_content_model();
     init_shopping();
@@ -602,7 +602,7 @@ var init_commerce = __esm({
   }
 });
 
-// functions/inventory.mjs
+// source/functions/inventory.mjs
 var inventory_exports = {};
 __export(inventory_exports, {
   reserveStock: () => reserveStock
@@ -641,12 +641,12 @@ function reserveStock(products, cart, now = Date.now()) {
   return items;
 }
 var init_inventory = __esm({
-  "functions/inventory.mjs"() {
+  "source/functions/inventory.mjs"() {
     "use strict";
   }
 });
 
-// functions/index.js
+// source/functions/index.js
 var { onCall, HttpsError } = require("firebase-functions/v2/https");
 var { defineSecret } = require("firebase-functions/params");
 var admin = require("firebase-admin");
@@ -948,15 +948,25 @@ exports.submitReview = onCall({ region, secrets: [CLOUDINARY_NAME, CLOUDINARY_KE
   const order = Object.values(orders).find((o) => o.status === "Delivered" && o.items.some((i) => i.productId === productId));
   if (!order) fail("permission-denied", "Review this colour after delivery.");
   const review = reviewData2(r.data);
-  const ref = store.child("reviews").child(productId).child(order.id);
-  if ((await ref.get()).exists()) fail("already-exists", "Already reviewed.");
   if (image) {
     if (typeof image !== "string" || image.length > 26e4 || !/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(image)) fail("invalid-argument", "Invalid photo.");
     cloudinary.config({ cloud_name: CLOUDINARY_NAME.value(), api_key: CLOUDINARY_KEY.value(), api_secret: CLOUDINARY_SECRET.value(), secure: true });
     const uploaded = await cloudinary.uploader.upload(image, { folder: "zoo-clothing/reviews", resource_type: "image", allowed_formats: ["jpg", "jpeg"] });
     review.image = uploaded.secure_url;
   }
-  await ref.transaction((old) => old ? void 0 : review);
+  const reviewId = randomUUID();
+  await change((s) => {
+    const current = s.customerOrders?.[r.auth.uid]?.[order.id];
+    if (current?.status !== "Delivered" || !current.items?.some((i) => i.productId === productId)) fail("permission-denied", "Review this colour after delivery.");
+    s.reviewClaims ??= {};
+    s.reviewClaims[order.id] ??= {};
+    if (s.reviewClaims[order.id][productId] || s.reviews?.[productId]?.[order.id]) fail("already-exists", "Already reviewed.");
+    s.reviewClaims[order.id][productId] = reviewId;
+    s.reviews ??= {};
+    s.reviews[productId] ??= {};
+    s.reviews[productId][reviewId] = review;
+    return s;
+  });
   return true;
 });
 exports.business = onCall({ region }, async (r) => {

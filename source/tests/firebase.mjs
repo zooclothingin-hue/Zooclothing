@@ -1,9 +1,19 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {runInNewContext} from "node:vm";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "../web/firebase-session.mjs";
 import {loginFields} from "../web/login.js";
 import {photoRequest} from "../worker/photos.js";
 import worker from "../dist/server/index.js";
 const cloud="test",env={CLOUDINARY_NAME:cloud,CLOUDINARY_KEY:"example-key",CLOUDINARY_SECRET:"example-secret"};
+const browserConfig=readFileSync(new URL("../web/config.js",import.meta.url),"utf8");
+const configFor=hostname=>{
+ const window={};
+ runInNewContext(browserConfig,{window,location:{hostname}});
+ return window.ZOO_CONFIG;
+};
+assert.equal(configFor("zooclothingin-hue.github.io").cloudinary.uploadPath,null);
+assert.equal(configFor("zoo-clothing-wear-your-vibe.feyrhea131072.chatgpt.site").cloudinary.uploadPath,"/api/photos");
 const sdk={
  initializeApp:(c,name)=>({name}),getAuth:app=>app.name,getDatabase:(app,url)=>url,getFunctions:(app,region)=>region,
  GoogleAuthProvider:class{setCustomParameters(params){this.params=params}},

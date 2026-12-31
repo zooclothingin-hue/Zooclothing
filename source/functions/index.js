@@ -89,15 +89,25 @@ exports.submitReview=onCall({region,secrets:[CLOUDINARY_NAME,CLOUDINARY_KEY,CLOU
  const order=Object.values(orders).find(o=>o.status==="Delivered"&&o.items.some(i=>i.productId===productId));
  if(!order)fail("permission-denied","Review this colour after delivery.");
  const review=reviewData(r.data);
- const ref=store.child("reviews").child(productId).child(order.id);
- if((await ref.get()).exists())fail("already-exists","Already reviewed.");
  if(image){
   if(typeof image!=="string"||image.length>260000||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/=]+$/.test(image))fail("invalid-argument","Invalid photo.");
   cloudinary.config({cloud_name:CLOUDINARY_NAME.value(),api_key:CLOUDINARY_KEY.value(),api_secret:CLOUDINARY_SECRET.value(),secure:true});
   const uploaded=await cloudinary.uploader.upload(image,{folder:"zoo-clothing/reviews",resource_type:"image",allowed_formats:["jpg","jpeg"]});
   review.image=uploaded.secure_url;
  }
- await ref.transaction(old=>old?undefined:review);
+ // Reviews are public. Keep order identifiers in a private claim, and use an
+ // unrelated public ID so a review cannot be linked to a customer's bill.
+ const reviewId=randomUUID();
+ await change(s=>{
+  const current=s.customerOrders?.[r.auth.uid]?.[order.id];
+  if(current?.status!=="Delivered"||!current.items?.some(i=>i.productId===productId))fail("permission-denied","Review this colour after delivery.");
+  s.reviewClaims??={};
+  s.reviewClaims[order.id]??={};
+  if(s.reviewClaims[order.id][productId]||s.reviews?.[productId]?.[order.id])fail("already-exists","Already reviewed.");
+  s.reviewClaims[order.id][productId]=reviewId;
+  s.reviews??={};s.reviews[productId]??={};s.reviews[productId][reviewId]=review;
+  return s;
+ });
  return true;
 });
 exports.business=onCall({region},async r=>{

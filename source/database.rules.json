@@ -65,6 +65,10 @@
       "reviews": {
         ".read": true
       },
+      "reviewClaims": {
+        ".read": false,
+        ".write": false
+      },
       "commerce": {
         ".read": true
       }
