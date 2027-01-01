@@ -20,14 +20,15 @@ Reload the store. This check alone does not replace keeping the rules secure.
 2   TURN ON LOGIN
 
 Open https://console.firebase.google.com/project/zoo-clothing/authentication/providers
-Enable Email/Password and Google. Choose the support email and save.
+Enable Email/Password. The customer site also offers Google sign-in, so keep
+Google enabled if customers use it. Google sign-in cannot access the admin site.
 In Authentication > Settings > Authorized domains add this exact hostname
 
 zoo-clothing-wear-your-vibe.feyrhea131072.chatgpt.site
 
-Use Google sign-in on the customer page with zooclothingin@gmail.com once to
-create its Firebase account. Add zooclothingin-hue.github.io to Authorized
-domains for GitHub Pages. Only this verified owner can be granted staff access.
+Add zooclothingin-hue.github.io to Authorized domains for GitHub Pages.
+The local owner setup script can create the Firebase owner account. Admin
+access requires its verified email, password sign-in and admin claim.
 
 3   DEPLOY STORE OPERATIONS
 
@@ -47,20 +48,20 @@ The Cloudinary product upload service runs on the existing website server.
 4   GRANT STORE ADMIN ACCESS TO THE INTENDED OWNER
 
 On the same trusted machine, use Application Default Credentials authorized to
-manage users in zoo-clothing. If you use a service account, keep its key outside
-this folder. Set GOOGLE_APPLICATION_CREDENTIALS locally to its full path.
+manage users in zoo-clothing. Firebase CLI login alone does not authorize the
+Admin SDK script. If you use a service account, keep its key outside this
+folder. Set GOOGLE_APPLICATION_CREDENTIALS locally to its full path.
 Do not send credentials through chat or put them in the website. Never upload
 the local admin script as a callable function. Run from this extracted folder
 
-For username login, set the Firebase password using this PowerShell prompt.
-This affects Firebase only. The Google account password stays separate.
-Skip the first line to keep the existing Firebase password.
+Set a Firebase password using this PowerShell prompt. This affects Firebase
+only. Choose a unique, strong password; it is never saved in this repository.
 
 $env:ZOO_OWNER_PASSWORD = Read-Host "New Firebase password" -MaskInput
 try { node set-admin.cjs } finally { Remove-Item Env:ZOO_OWNER_PASSWORD -ErrorAction SilentlyContinue }
 
 Confirm the displayed owner email. Sign out and back in using username admin
-and that Firebase password, or use the owner's verified Google account.
+and that Firebase password. Google sign-in does not grant admin access.
 Use a separate customer account to test checkout.
 
 5   VERIFY THE STORE

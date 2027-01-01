@@ -207,9 +207,10 @@ export async function signIn(email,password,name,register=false){
  }
 }
 export async function signInGoogle(){
+ if(adminSurface)throw Error("Use your admin username and password to sign in.");
  if(demo||!auth)throw Error("Google sign-in is unavailable right now.");
  ownerMessage="";
- try{await googleLogin(api,auth,adminSurface?ownerEmail:"")}catch(e){throw authError(e)}
+ try{await googleLogin(api,auth)}catch(e){throw authError(e)}
 }
 export function watchShopping(kind,guest,receive,problem){
  if(!["bag","wishlist"].includes(kind)||!privateReady||demo||adminSurface||!currentUser)return ()=>{};

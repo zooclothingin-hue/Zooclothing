@@ -2,16 +2,14 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "../web/firebase-session.mjs";
-import {loginFields} from "../web/login.js";
+import {loginFields,ownerFields} from "../web/login.js";
 import {isOwner,ownerEmail} from "../functions/owner.mjs";
 import {photoRequest} from "../worker/photos.js";
 import worker from "../dist/server/index.js";
 const owner={email:ownerEmail,email_verified:true,admin:true};
-for(const provider of ["password","google.com"]){
- const claims={...owner,firebase:{sign_in_provider:provider}};
- assert.ok(isOwner(claims));
- for(const patch of [{email:"other@example.invalid"},{email_verified:false},{admin:false},{firebase:{sign_in_provider:"custom"}},{firebase:null}])assert.equal(isOwner({...claims,...patch}),false);
-}
+const claims={...owner,firebase:{sign_in_provider:"password"}};
+assert.ok(isOwner(claims));
+for(const patch of [{email:"other@example.invalid"},{email_verified:false},{admin:false},{firebase:{sign_in_provider:"google.com"}},{firebase:{sign_in_provider:"custom"}},{firebase:null}])assert.equal(isOwner({...claims,...patch}),false);
 const cloud="test",env={CLOUDINARY_NAME:cloud,CLOUDINARY_KEY:"example-key",CLOUDINARY_SECRET:"example-secret"};
 const browserConfig=readFileSync(new URL("../web/config.js",import.meta.url),"utf8");
 const configFor=hostname=>{
@@ -34,6 +32,9 @@ assert.equal(shop.functions,"asia-south1");
 assert.deepEqual(await googleLogin(sdk,shop.auth),["zoo-store",{prompt:"select_account"}]);
 assert.match(authError({code:"auth/unauthorized-domain"}).message,/Google/);
 for(const reg of [true,false])assert.match(loginFields(reg),/type="button"[^>]*data-action="google-login"/);
+assert.match(ownerFields(),/name="username"/);
+assert.match(ownerFields(),/name="password"/);
+assert.doesNotMatch(ownerFields(),/google-login/);
 const item={id:"Tee-01",size:"M",qty:3},bag=[item];
 assert.deepEqual(cleanList([...bag,null,{...item,qty:-1},{...item,id:"not/elegible"}],"bag"),bag);
 assert.deepEqual(mergeList(bag,[{...item,qty:1}],"bag"),[{...item,qty:1}]);
@@ -44,7 +45,7 @@ assert.equal(await checkPrivacy(shop.db,publicRead),false);
 assert.equal(await checkPrivacy(shop.db,deny),false);
 assert.equal(await checkPrivacy(shop.db,()=>{throw Error()}),false);
 assert.equal(await checkPrivacy(shop.db,path=>path.includes("zooRules")?publicRead():deny()),true);
-console.log("PASS: separate customer and admin sign-ins, Google chooser, shopping lists and database privacy checks.");
+console.log("PASS: password-only admin sign-in, customer Google chooser, shopping lists and database privacy checks.");
 const root="https://example.invalid";
 const req=(path,opts)=>new Request(root+path,opts);
 for(const p of ["/","/index.html","/admin","/admin.html","/admin/","/client/","/firebase-web.js","/login.js","/firebase-session.mjs","/config.js"]){

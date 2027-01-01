@@ -27,7 +27,7 @@ __export(owner_exports, {
   ownerEmail: () => ownerEmail
 });
 function isOwner(claims) {
-  return claims?.admin === true && claims.email === ownerEmail && claims.email_verified === true && ["password", "google.com"].includes(claims.firebase?.sign_in_provider);
+  return claims?.admin === true && claims.email === ownerEmail && claims.email_verified === true && claims.firebase?.sign_in_provider === "password";
 }
 var ownerEmail;
 var init_owner = __esm({
