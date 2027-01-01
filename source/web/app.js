@@ -45,15 +45,18 @@ function watchList(){
  }).join("")}</section>`
 }
 function filters(){
+ const scoped=products().filter(p=>filter==="All"||p.category===filter);
  const pick=(title,key,values)=>`<label>${title}<select class="input" name="${key}"><option value="">All</option>${[...new Set(values.filter(Boolean))].map(v=>`<option ${v===facets[key]?"selected":""}>${esc(v)}</option>`).join("")}</select></label>`;
- return `<form id="shop-filters">
- ${pick("Size","size",products().flatMap(p=>p.sizes))}
- ${pick("Colour","color",products().map(p=>p.color))}
+ return `<form id="shop-filters" aria-label="Filter products">
+ <div class="filter-heading"><strong>Filter products</strong><span>Refine your collection</span></div>
+ ${pick("Size","size",scoped.flatMap(p=>p.sizes))}
+ ${pick("Colour","color",scoped.map(p=>p.color))}
+ ${pick("Fit","fit",scoped.map(p=>p.fit||"Regular"))}
 
  ${pick("Availability","available",["In stock","Sold out"])}
  <label>Min ₹<input class="input" type="number" name="min" min="0" step="any" placeholder="0" value="${esc(facets.min)}"></label>
  <label>Max ₹<input class="input" type="number" name="max" min="0" step="any" placeholder="Any" value="${esc(facets.max)}"></label>
- ${btn("Clear filters","clear-filters","text-link")}</form>`
+ ${btn("Clear filters","clear-filters","text-link")}<p class="filter-error" role="status">${facets.min!==""&&facets.max!==""&&facets.min!=null&&facets.max!=null&&Number(facets.min)>Number(facets.max)?"Minimum price must not exceed maximum price.":""}</p></form>`
 }
 function estimate(value){
  const {min,max}=delivery(value,state.zones);
@@ -315,9 +318,9 @@ featured:railGarments(products(),state.commerce,c.featuredLimit).length?`<sectio
 promo:`${lookbookProducts(products(),state.commerce?.lookbook).length?'<section id="lookbook" class="zoo-lookbook" aria-label="ZOO Clothing lookbook"></section>':""}<section class="promo"><div class="promo-copy"><div class="eyebrow">${esc(c.promoEyebrow)}</div><h2>${esc(c.promoTitle).replaceAll("\n","<br>")}</h2><p>${esc(c.promoText)}</p>${btn(esc(c.promoButton),"category","btn accent",`data-cat="${esc(c.promoTarget)}"`)}</div>${photo({image:c.promoImage,name:"Collection editorial"})}</section>`};
 return `<main id="main"><section class="hero">${heroImg(c)}<div class="hero-copy"><div class="eyebrow">${esc(c.heroEyebrow)}${D.isDemo()||state.catalogPreview?" · SAMPLE":""}</div><h1>${esc(c.heroTitle).split("|").map((v,i)=>i?"<em>"+v+"</em>":v).join("<br>")}</h1><p>${esc(c.heroSub)}</p>${btn(esc(c.heroButton),"category","btn accent",`data-cat="${esc(c.heroTarget)}"`)}</div></section>${c.sections.filter(s=>c.enabled[s]!==false).map(s=>blocks[s]||"").join("")}${state.commerce?.combo?.enabled?`<section class="section home-fits">${comboBanner(state.commerce.combo)}</section>`:""}${drops()}</main>`}
 function collection(){
- return searchProducts(products().filter(p=>matches({...p,fit:p.fit||"Regular",price:sale(p,state.commerce)},facets)&&!(upcoming(p)&&facets.available==="In stock")&&(filter==="All"||p.category===filter)),search);
+ return searchProducts(products().filter(p=>matches({...p,fit:p.fit||"Regular",price:sale(p,state.commerce)},facets)&&!(upcoming(p)&&facets.available)&&(filter==="All"||p.category===filter)),search);
 }
-function shop(){let list=collection();if(sort==="low")list.sort((a,b)=>sale(a,state.commerce)-sale(b,state.commerce));if(sort==="high")list.sort((a,b)=>sale(b,state.commerce)-sale(a,state.commerce));return '<main id="main"><div class="shop-title"><p class="eyebrow">ZOO / Shop</p><h1>'+esc(filter==="All"?content().shopTitle:(content().navItems.find(x=>x.category===filter)?.label||filter))+'</h1><p>'+esc(content().shopText)+'</p></div><section class="section" style="padding-top:22px">'+comboBanner(state.commerce?.combo)+fitStrip(facets.fit,products().map(p=>p.fit||"Regular"))+'<div class="filters">'+["All",...D.CATEGORIES].map(v=>btn(esc(content().navItems.find(x=>x.category===v)?.label||v),"category","chip "+(filter===v?"active":""),'data-cat="'+v+'"')).join("")+'<div class="smart-search"><input class="search" id="search" type="search" placeholder="Search collection" aria-label="Search products" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" value="'+esc(search)+'"><div role="listbox" id="suggestions" aria-label="Suggested products" hidden></div></div><select class="input" style="width:auto" id="sort" aria-label="Sort products"><option value="new">Featured</option><option value="low" '+(sort==="low"?"selected":"")+'>Price: low to high</option><option value="high" '+(sort==="high"?"selected":"")+'>Price: high to low</option></select></div>'+filters()+'<p style="font-size:.83rem;color:var(--muted);margin-bottom:14px">'+list.length+(list.length===1?' product':' products')+'</p>'+grid(list)+'</section></main>'}
+function shop(){let list=collection();if(sort==="new")list.sort((a,b)=>Number(!!b.featured)-Number(!!a.featured));if(sort==="low")list.sort((a,b)=>sale(a,state.commerce)-sale(b,state.commerce));if(sort==="high")list.sort((a,b)=>sale(b,state.commerce)-sale(a,state.commerce));return '<main id="main"><div class="shop-title"><p class="eyebrow">ZOO / Shop</p><h1>'+esc(filter==="All"?content().shopTitle:(content().navItems.find(x=>x.category===filter)?.label||filter))+'</h1><p>'+esc(content().shopText)+'</p></div><section class="section" style="padding-top:22px">'+comboBanner(state.commerce?.combo)+fitStrip(facets.fit,products().map(p=>p.fit||"Regular"))+'<div class="filters">'+["All",...D.CATEGORIES].map(v=>btn(esc(content().navItems.find(x=>x.category===v)?.label||v),"category","chip "+(filter===v?"active":""),'data-cat="'+v+'"')).join("")+'<div class="smart-search"><input class="search" id="search" type="search" placeholder="Search collection" aria-label="Search products" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" value="'+esc(search)+'"><div role="listbox" id="suggestions" aria-label="Suggested products" hidden></div></div><select class="input" style="width:auto" id="sort" aria-label="Sort products"><option value="new">Featured</option><option value="low" '+(sort==="low"?"selected":"")+'>Price: low to high</option><option value="high" '+(sort==="high"?"selected":"")+'>Price: high to low</option></select></div>'+filters()+'<p role="status" aria-live="polite" style="font-size:.83rem;color:var(--muted);margin-bottom:14px">'+list.length+(list.length===1?' product':' products')+'</p>'+grid(list)+'</section></main>'}
 function wishlistPage(){
  const entries=wishlist.filter(w=>findProduct(w.id));
  return `<main id="main"><div class="shop-title"><h1>${esc(content().wishlistTitle)}</h1><p>${esc(content().wishlistText)}</p></div>
@@ -621,7 +624,7 @@ case"compare-clear":case"compare-toggle":{
  }
  break;
 }
-case"home":navigate("home");break;case"category":if(!b.closest(".filters"))facets={};filter=b.dataset.cat||"All";search="";navigate("shop");break;case"search":filter="All";facets={};search="";navigate("shop");setTimeout(()=>$("#search")?.focus(),30);break;case"menu":menu=!menu;render();break;case"wishlist":navigate("wishlist");break;case"account":case"orders":navigate(a);break;case"cart":showOverlay("cart");break;case"checkout":if(role==="admin"){toast("Sign in as a customer to place orders.");break}navigate("checkout");break;case"admin":location.href="admin.html";break;
+case"home":navigate("home");break;case"category":facets={};filter=b.dataset.cat||"All";search="";navigate("shop");break;case"search":filter="All";facets={};search="";navigate("shop");setTimeout(()=>$("#search")?.focus(),30);break;case"menu":menu=!menu;render();break;case"wishlist":navigate("wishlist");break;case"account":case"orders":navigate(a);break;case"cart":showOverlay("cart");break;case"checkout":if(role==="admin"){toast("Sign in as a customer to place orders.");break}navigate("checkout");break;case"admin":location.href="admin.html";break;
 case"finder":showOverlay("finder",{id:currentId(),quick:!!overlay?.quick});break;
 case"use-size":selection.size=b.dataset.size;selection.qty=1;returnToProduct();break;
 case "fg-kind":case "fg-cut":{
@@ -786,8 +789,11 @@ document.addEventListener("keydown",e=>{
 });
 function refreshResults(){
  const form=$("#shop-filters");
+ if(!form)return;
  document.querySelectorAll("[data-fit]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.fit===(facets.fit||""))));
  const template=document.createElement("template");template.innerHTML=shop();
+ form.querySelector(".filter-error").textContent=template.content.querySelector(".filter-error").textContent;
+ form.elements.fit.value=facets.fit||"";
  const count=form.nextElementSibling, fresh=template.content.querySelector("#shop-filters").nextElementSibling;
  count.textContent=fresh.textContent;count.nextElementSibling.replaceWith(fresh.nextElementSibling);
 }

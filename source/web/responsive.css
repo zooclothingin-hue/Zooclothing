@@ -43,3 +43,12 @@ html{scroll-padding-top:90px}
  .overlay-back{padding-block:6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+
+#shop-filters{grid-template-columns:repeat(3,minmax(0,1fr));background:var(--white);border:1px solid var(--line);border-radius:12px;padding:20px;gap:16px}
+#shop-filters .filter-heading{grid-column:1/-1;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+#shop-filters .filter-heading span{font-size:.85rem;color:var(--muted)}
+#shop-filters .filter-error{grid-column:1/-1;color:#8b3026;font-size:.9rem}
+#shop-filters .filter-error:empty{display:none}
+#shop-filters .text-link{justify-self:start;min-height:44px;margin:0}
+@media(max-width:700px){#shop-filters{grid-template-columns:repeat(2,minmax(0,1fr));padding:14px;gap:12px}}
+@media(max-width:360px){#shop-filters{grid-template-columns:minmax(0,1fr)}}
