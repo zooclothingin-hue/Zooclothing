@@ -44,11 +44,15 @@ function watchList(){
  <span>${inStock(w)?"Back in stock":"Waiting for stock"}</span>${btn("Remove","unwatch","btn outline small",`data-index="${i}"`)}</div>`
  }).join("")}</section>`
 }
+function selectedFilters(){
+ const labels={size:"Size",color:"Colour",fit:"Fit",available:"Stock",min:"From ₹",max:"Up to ₹"};
+ return Object.entries(facets).filter(([,v])=>v!==""&&v!=null).map(([key,v])=>btn(esc(labels[key]+" · "+v)+' <span aria-hidden="true">×</span>',"remove-filter","filter-token",'data-key="'+key+'" aria-label="Remove '+esc(labels[key])+' filter"')).join("");
+}
 function filters(){
  const scoped=products().filter(p=>filter==="All"||p.category===filter);
  const pick=(title,key,values)=>`<label>${title}<select class="input" name="${key}"><option value="">All</option>${[...new Set(values.filter(Boolean))].map(v=>`<option ${v===facets[key]?"selected":""}>${esc(v)}</option>`).join("")}</select></label>`;
  return `<form id="shop-filters" aria-label="Filter products">
- <div class="filter-heading"><strong>Filter products</strong><span>Refine your collection</span></div>
+ <details class="filter-disclosure"><summary><span class="filter-summary-title">${icon("settings")} Filters <span class="filter-badge">${Object.values(facets).filter(v=>v!==""&&v!=null).length||""}</span></span><span class="filter-summary-hint">Size, colour, fit & price <span aria-hidden="true">⌄</span></span></summary><div class="filter-fields">
  ${pick("Size","size",scoped.flatMap(p=>p.sizes))}
  ${pick("Colour","color",scoped.map(p=>p.color))}
  ${pick("Fit","fit",scoped.map(p=>p.fit||"Regular"))}
@@ -56,7 +60,7 @@ function filters(){
  ${pick("Availability","available",["In stock","Sold out"])}
  <label>Min ₹<input class="input" type="number" name="min" min="0" step="any" placeholder="0" value="${esc(facets.min)}"></label>
  <label>Max ₹<input class="input" type="number" name="max" min="0" step="any" placeholder="Any" value="${esc(facets.max)}"></label>
- ${btn("Clear filters","clear-filters","text-link")}<p class="filter-error" role="status">${facets.min!==""&&facets.max!==""&&facets.min!=null&&facets.max!=null&&Number(facets.min)>Number(facets.max)?"Minimum price must not exceed maximum price.":""}</p></form>`
+ ${btn("Clear filters","clear-filters","text-link")}<p class="filter-error" role="status">${facets.min!==""&&facets.max!==""&&facets.min!=null&&facets.max!=null&&Number(facets.min)>Number(facets.max)?"Minimum price must not exceed maximum price.":""}</p></div></details><div class="selected-filters" aria-label="Selected filters">${selectedFilters()}</div></form>`
 }
 function estimate(value){
  const {min,max}=delivery(value,state.zones);
@@ -661,6 +665,7 @@ case"apply-coupon":case"remove-coupon":{
  }catch(err){panel.querySelector('p[role=status]').textContent=err.message}
  break
 }
+case"remove-filter":delete facets[b.dataset.key];{const form=$("#shop-filters");if(form.elements[b.dataset.key])form.elements[b.dataset.key].value="";refreshResults();form.querySelector("summary")?.focus({preventScroll:true})}break;
 case"clear-filters":facets={};filter="All";sort="new";search="";if(nav()==="shop")render();else navigate("shop");break;
 case"pin":checkPin($("#delivery-pin"));break;
 case"colour":openProduct(id,selection.size,!!overlay?.quick);break;
@@ -794,6 +799,8 @@ function refreshResults(){
  const template=document.createElement("template");template.innerHTML=shop();
  form.querySelector(".filter-error").textContent=template.content.querySelector(".filter-error").textContent;
  form.elements.fit.value=facets.fit||"";
+ form.querySelector(".selected-filters").innerHTML=selectedFilters();
+ form.querySelector(".filter-badge").textContent=Object.values(facets).filter(v=>v!==""&&v!=null).length||"";
  const count=form.nextElementSibling, fresh=template.content.querySelector("#shop-filters").nextElementSibling;
  count.textContent=fresh.textContent;count.nextElementSibling.replaceWith(fresh.nextElementSibling);
 }
