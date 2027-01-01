@@ -1,3 +1,4 @@
+import {isOwner} from "../functions/owner.mjs";
 import {createRemoteJWKSet,jwtVerify} from "jose";
 const keys=createRemoteJWKSet(new URL("https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"));
 const project="zoo-clothing",limit=8*1024*1024;
@@ -5,7 +6,7 @@ const reply=(status,data)=>Response.json(data,{status,headers:{"cache-control":"
 export async function verifiedAdmin(token){
  const {payload}=await jwtVerify(token,keys,{algorithms:["RS256"],issuer:"https://securetoken.google.com/"+project,audience:project,requiredClaims:["sub","iat","exp","auth_time"]});
  const now=Math.floor(Date.now()/1000);
- return payload.admin===true&&typeof payload.sub==="string"&&payload.sub.length>0&&payload.sub.length<=128&&payload.iat<=now&&payload.auth_time<=now&&payload.firebase?.sign_in_provider!=="anonymous";
+ return isOwner(payload)&&typeof payload.sub==="string"&&payload.sub.length>0&&payload.sub.length<=128&&payload.iat<=now&&payload.auth_time<=now&&payload.firebase?.sign_in_provider!=="anonymous";
 }
 export async function photoRequest(request,env,verify=verifiedAdmin,send=fetch){
  if(request.method!=="POST")return reply(405,{error:"Upload a photo with POST."});

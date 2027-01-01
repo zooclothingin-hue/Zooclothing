@@ -3,8 +3,15 @@ import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "../web/firebase-session.mjs";
 import {loginFields} from "../web/login.js";
+import {isOwner,ownerEmail} from "../functions/owner.mjs";
 import {photoRequest} from "../worker/photos.js";
 import worker from "../dist/server/index.js";
+const owner={email:ownerEmail,email_verified:true,admin:true};
+for(const provider of ["password","google.com"]){
+ const claims={...owner,firebase:{sign_in_provider:provider}};
+ assert.ok(isOwner(claims));
+ for(const patch of [{email:"other@example.invalid"},{email_verified:false},{admin:false},{firebase:{sign_in_provider:"custom"}},{firebase:null}])assert.equal(isOwner({...claims,...patch}),false);
+}
 const cloud="test",env={CLOUDINARY_NAME:cloud,CLOUDINARY_KEY:"example-key",CLOUDINARY_SECRET:"example-secret"};
 const browserConfig=readFileSync(new URL("../web/config.js",import.meta.url),"utf8");
 const configFor=hostname=>{

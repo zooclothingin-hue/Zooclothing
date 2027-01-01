@@ -25,9 +25,9 @@ In Authentication > Settings > Authorized domains add this exact hostname
 
 zoo-clothing-wear-your-vibe.feyrhea131072.chatgpt.site
 
-Sign in once with the chosen shop owner's account. In Authentication > Users,
-check that the email belongs to the intended owner and copy the User UID.
-A customer does not gain staff access just by signing in.
+Use Google sign-in on the customer page with zooclothingin@gmail.com once to
+create its Firebase account. Add zooclothingin-hue.github.io to Authorized
+domains for GitHub Pages. Only this verified owner can be granted staff access.
 
 3   DEPLOY STORE OPERATIONS
 
@@ -52,11 +52,16 @@ this folder. Set GOOGLE_APPLICATION_CREDENTIALS locally to its full path.
 Do not send credentials through chat or put them in the website. Never upload
 the local admin script as a callable function. Run from this extracted folder
 
-node set-admin.cjs
+For username login, set the Firebase password using this PowerShell prompt.
+This affects Firebase only. The Google account password stays separate.
+Skip the first line to keep the existing Firebase password.
 
-Paste the verified UID at the prompt. Check the displayed email and UID before
-confirming. The script keeps existing custom claims. Sign out of the admin
-page, then sign back in. Use a separate customer account to test checkout.
+$env:ZOO_OWNER_PASSWORD = Read-Host "New Firebase password" -MaskInput
+try { node set-admin.cjs } finally { Remove-Item Env:ZOO_OWNER_PASSWORD -ErrorAction SilentlyContinue }
+
+Confirm the displayed owner email. Sign out and back in using username admin
+and that Firebase password, or use the owner's verified Google account.
+Use a separate customer account to test checkout.
 
 5   VERIFY THE STORE
 

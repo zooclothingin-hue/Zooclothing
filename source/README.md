@@ -6,7 +6,9 @@ A clothing-commerce adaptation of the trainer's Aaradhana Master Plan. One store
 
 Use Node.js 22 for the Firebase backend. Run `npm ci` and `npm run dev`, then open `http://localhost:4173/index.html#account` or `http://localhost:4173/admin.html`. This preview uses the configured Firebase project. The preview server reads `CLOUDINARY_NAME`, `CLOUDINARY_KEY`, and `CLOUDINARY_SECRET` from its process environment and passes only those settings to the upload Worker. Set them securely in the launching environment; never put secrets in browser files or chat. No credentials are supplied by this repository. Use the emulator tests for isolated writes.
 
-The storefront and staff workspace share the `zoo-clothing` project with separate Firebase Auth sessions. Both support email/password and Google. The public config lives in `web/config.js`. Only authenticated staff with the `admin` claim may enter the workspace. The example catalogue is for browsing and never becomes live stock. Its bag and wishlist stay separate from real ones.
+The customer and owner sessions use separate Firebase Auth instances. Customers can use email/password or Google. In `admin.html`, username `admin` maps to the verified Firebase owner `zooclothingin@gmail.com`. Google login requires that same verified account. Both methods require the Firebase `admin` claim. The public config lives in `web/config.js`. The example catalogue is for browsing and never becomes live stock. Its bag and wishlist stay separate from real ones.
+
+For the local sample store, set the environment variable `ZOO_PREVIEW_PASSWORD` in a trusted shell and run `node scripts/demo-owner.mjs` once. This saves a local verifier in the ignored `.env.demo-owner` file. It never changes the live Firebase password. The preview username is `admin`. Use localhost or 127.0.0.1.
 
 For an isolated browser walkthrough, run `npm run build`, then `node scripts/preview.mjs --port 4175 --demo`. Open `http://127.0.0.1:4175/index.html` or `/admin.html`. This local-only flag disables the Firebase configuration response; demo changes stay in this browser and no orders or invoice emails are sent. It does not change the production configuration.
 
@@ -27,12 +29,7 @@ npm ci --prefix functions
 firebase deploy --project zoo-clothing --only functions:saveProduct,functions:placeOrder,functions:updateOrder,functions:publishContent,functions:removeMedia,functions:setZones,functions:business,functions:editAddress
 ```
 
-4. Verify the intended owner's Firebase Authentication user ID. In a trusted Admin SDK environment for this project, preserve existing claims when granting access. Never place credentials or a role-granting endpoint in the browser.
-
-```js
-const record = await admin.auth().getUser(verifiedUID);
-await admin.auth().setCustomUserClaims(record.uid, {...record.customClaims, admin: true});
-```
+4. Sign in once with the store owner's Google account on the customer site. Follow the owner setup in [Firebase activation](../Firebase-setup/START-HERE.txt) to set a Firebase password and grant the verified owner claim using the local setup script. Redeploy all admin callables, the database rules and the photo Worker together with the UI. An older backend will not enforce the new restrictions.
 
 5. Sign out and back in at `/admin.html`. Add real products and delivery PIN areas and publish the shop. Validate sign-in, uploads, checkout and order tracking before sharing with customers.
 

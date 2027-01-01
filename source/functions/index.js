@@ -9,7 +9,8 @@ const region="asia-south1";
 const CLOUDINARY_NAME=defineSecret("CLOUDINARY_NAME"),CLOUDINARY_KEY=defineSecret("CLOUDINARY_KEY"),CLOUDINARY_SECRET=defineSecret("CLOUDINARY_SECRET");
 const EMAILJS_SERVICE_ID=defineSecret("EMAILJS_SERVICE_ID"),EMAILJS_TEMPLATE_ID=defineSecret("EMAILJS_TEMPLATE_ID"),EMAILJS_PUBLIC_KEY=defineSecret("EMAILJS_PUBLIC_KEY"),EMAILJS_PRIVATE_KEY=defineSecret("EMAILJS_PRIVATE_KEY");
 const fail=(code,msg)=>{throw new HttpsError(code,msg)};
-const adminOnly=r=>{if(r.auth?.token.admin!==true)fail("permission-denied","Administrator access required.")};
+const {isOwner}=require("./owner.mjs");
+const adminOnly=r=>{if(!isOwner(r.auth?.token))fail("permission-denied","Administrator access required.")};
 const authenticated=r=>{if(!r.auth)fail("unauthenticated","Sign in first.")};
 const text=(v,max=500)=>typeof v==="string"?v.trim().slice(0,max):"";
 const validId=x=>typeof x==="string"&&/^[a-zA-Z0-9_-]{2,80}$/.test(x);
@@ -118,7 +119,7 @@ exports.business=onCall({region},async r=>{
  const {applyBusiness}=await import("./commerce.mjs");
  await change(s=>{
   let order;
-  try{order=applyBusiness(s,action,payload,r.auth.uid,r.auth.token.admin===true)}
+  try{order=applyBusiness(s,action,payload,r.auth.uid,isOwner(r.auth.token))}
   catch(e){fail("failed-precondition",e.message)}
   if(order){
    customerOrder(s,order);

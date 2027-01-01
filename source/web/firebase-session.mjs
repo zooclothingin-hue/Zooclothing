@@ -7,9 +7,9 @@ export function connectFirebase(sdk,config,staff){
  };
 }
 
-export async function googleLogin(sdk,auth){
+export async function googleLogin(sdk,auth,hint=""){
  const provider=new sdk.GoogleAuthProvider();
- provider.setCustomParameters({prompt:"select_account"});
+ provider.setCustomParameters(hint?{prompt:"select_account",login_hint:hint}:{prompt:"select_account"});
  return sdk.signInWithPopup(auth,provider);
 }
 export function authError(e){

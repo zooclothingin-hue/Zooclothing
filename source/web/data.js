@@ -1,3 +1,4 @@
+import {ownerEmail,isOwner} from "./owner.mjs";
 import {reserveStock} from "./inventory.mjs";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "./firebase-session.mjs";
 import {trackingLink,productExtras,changeBook} from "./customer-tools.mjs";
@@ -91,6 +92,9 @@ function requirePrivateStore(){
 }
 export function canSync(){return privateReady}
 const adminSurface=!!window.ZOO_ADMIN;
+let ownerMessage="";
+export const ownerError=()=>ownerMessage;
+const denied="This account does not have administrator access.";
 const demoAuthKey=adminSurface?"zoo-admin-user":"zoo-user";
 function notify(d){listener({...d,published:normalizeContent(d.published)})}
 function notifyDemo(d){if(adminSurface&&currentUser?.role==="admin"){notify(d);return}notify({published:d.published,commerce:d.commerce||{},zones:d.zones||[],reviews:d.reviews||{},products:Object.fromEntries(Object.entries(d.products||{}).filter(([,p])=>p.status==="published")),orders:Object.fromEntries(Object.entries(d.orders||{}).filter(([,o])=>o.uid===currentUser?.uid)),media:{},audit:[],revisions:{}})}
@@ -153,7 +157,15 @@ api.onAuthStateChanged(auth,async u=>{
   }
   await privacy;
   if(session!==generation||auth.currentUser?.uid!==u.uid)return;
-  currentUser=u;role=token.claims.admin===true?"admin":"customer";
+  const owner=isOwner(token.claims);
+  if(adminSurface&&!owner){
+   ownerMessage=denied;
+   authListener(null,null);
+   await api.signOut(auth);
+   return;
+  }
+  ownerMessage="";
+  currentUser=u;role=owner?"admin":"customer";
   if(!privateReady){authListener(u,role);report();return}
   const watch=(path,prop,transform)=>unsubs.push(subscribe("store/"+path,prop,transform,session));
   if(role==="admin"&&adminSurface){
@@ -168,6 +180,19 @@ export const isDemo=()=>demo;
 export async function signIn(email,password,name,register=false){
  if(adminSurface&&register)throw Error("Staff accounts must be approved by the store owner.");
  email=email.trim();
+ if(adminSurface){
+  ownerMessage="";
+  if(email!=="admin"||!password)throw Error("Check your username and password.");
+  if(demo){
+   if(!["localhost","127.0.0.1","[::1]"].includes(window.location?.hostname))throw Error("Store sign-in is unavailable. Please check the site configuration.");
+   const res=await fetch("/demo/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:email,password}),redirect:"error"});
+   if(res.status===503)throw Error("Set a local preview password before signing in.");
+   if(!res.ok||(await res.json()).ok!==true)throw Error("Check your username and password.");
+   setDemoUser({uid:"demo-admin",displayName:"Demo owner",email:"owner@zoo.demo",role:"admin"});
+   return;
+  }
+  email=ownerEmail;
+ }
  if(demo){
   setDemoUser({uid:"demo-"+email.toLowerCase().replace(/[^a-z0-9]/g,"_"),email,displayName:name||email.split("@")[0],role:"customer"});return;
  }
@@ -176,11 +201,15 @@ export async function signIn(email,password,name,register=false){
    const cr=await api.createUserWithEmailAndPassword(auth,email,password);
    if(name.trim())await api.updateProfile(cr.user,{displayName:name.trim().slice(0,100)});
   }else await api.signInWithEmailAndPassword(auth,email,password);
- }catch(e){throw authError(e)}
+ }catch(e){
+  if(adminSurface&&["auth/invalid-credential","auth/invalid-login-credentials","auth/wrong-password","auth/user-not-found"].includes(e.code))throw Error("Check your username and password.");
+  throw authError(e);
+ }
 }
 export async function signInGoogle(){
  if(demo||!auth)throw Error("Google sign-in is unavailable right now.");
- try{await googleLogin(api,auth)}catch(e){throw authError(e)}
+ ownerMessage="";
+ try{await googleLogin(api,auth,adminSurface?ownerEmail:"")}catch(e){throw authError(e)}
 }
 export function watchShopping(kind,guest,receive,problem){
  if(!["bag","wishlist"].includes(kind)||!privateReady||demo||adminSurface||!currentUser)return ()=>{};
@@ -201,7 +230,6 @@ export function saveShopping(kind,items){
  const list=cleanList(items,kind);
  return api.set(api.ref(db,"shopping/"+currentUser.uid+"/"+kind),list.length?list:null);
 }
-export async function demoAdmin(){if(!adminSurface)throw Error("Open admin.html.");if(!demo)throw Error("Demo workspace is disabled in live mode.");setDemoUser({uid:"demo-admin",displayName:"Demo owner",email:"owner@zoo.demo",role:"admin"})}
 export async function signOut(){if(demo)setDemoUser(null);else await api.signOut(auth)}
 const call=async(name,data)=>{
  requirePrivateStore();

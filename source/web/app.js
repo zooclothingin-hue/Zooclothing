@@ -3,7 +3,7 @@ import {cleanList} from "./firebase-session.mjs";
 import {loginFields,performLogin} from "./login.js";
 import {directPurchase,checkoutItems,bagAfterOrder} from "./checkout-items.mjs";
 import {productPath,productLink,carePanel,shareProduct,compareButton,compareBar,comparison,suggestions,savedAddresses,addressPage,resetForm} from "./customer-ui.js";
-import {searchProducts,outfit} from "./customer-tools.mjs";
+import {outfit} from "./customer-tools.mjs";
 import {fitSection,switchFit,togglePoint,selectedFit,fitDestination} from "./fit-gallery.js";
 import {announcementStrip,observeHomepage} from "./home-motion.js";
 import {drawCarousel,carouselProps} from "./category-carousel.js";
@@ -11,10 +11,11 @@ import {railGarments} from "./rail-data.js";
 import {lookbookSheets,lookbookProducts} from "./lookbook-data.js";
 import {deliveryMeter,mobileTabs,cardImages,skeleton} from "./storefront.js";
 import {finder,matchResult,recommend} from "./size-match.js";
-import {fitStrip,clock,dropBadge,comboBanner,comboPicker,comboStatus} from "./collection.js";
+import {clock,dropBadge,comboBanner,comboPicker,comboStatus} from "./collection.js";
 import {active,sale,quote,upcoming} from "./commerce.mjs";
 import {breakdown} from "./business-ui.js";
-import {angles,delivery,matches} from "./shopping.mjs";
+import {matchingProducts,openFilters,toolbar,activeFilters,filterButton,countLabel} from "./refine.js";
+import {angles,delivery} from "./shopping.mjs";
 import {shopperOrder} from "./order-controls.js";
 import * as D from "./data.js";
 import {$,esc,safe,money,date,icon,btn,iconBtn,get,put,photo,heroImg,status,field,textarea,select} from "./ui.js";
@@ -43,24 +44,6 @@ function watchList(){
  return `<div class="watch-item">${p?btn(esc(p.name)+" · "+esc(p.color)+" · "+esc(w.size),"product","text-link",`data-id="${esc(w.id)}" data-size="${esc(w.size)}"`):"No longer listed"}
  <span>${inStock(w)?"Back in stock":"Waiting for stock"}</span>${btn("Remove","unwatch","btn outline small",`data-index="${i}"`)}</div>`
  }).join("")}</section>`
-}
-function selectedFilters(){
- const labels={size:"Size",color:"Colour",fit:"Fit",available:"Stock",min:"From ₹",max:"Up to ₹"};
- return Object.entries(facets).filter(([,v])=>v!==""&&v!=null).map(([key,v])=>btn(esc(labels[key]+" · "+v)+' <span aria-hidden="true">×</span>',"remove-filter","filter-token",'data-key="'+key+'" aria-label="Remove '+esc(labels[key])+' filter"')).join("");
-}
-function filters(){
- const scoped=products().filter(p=>filter==="All"||p.category===filter);
- const pick=(title,key,values)=>`<label>${title}<select class="input" name="${key}"><option value="">All</option>${[...new Set(values.filter(Boolean))].map(v=>`<option ${v===facets[key]?"selected":""}>${esc(v)}</option>`).join("")}</select></label>`;
- return `<form id="shop-filters" aria-label="Filter products">
- <details class="filter-disclosure"><summary><span class="filter-summary-title">${icon("settings")} Filters <span class="filter-badge">${Object.values(facets).filter(v=>v!==""&&v!=null).length||""}</span></span><span class="filter-summary-hint">Size, colour, fit & price <span aria-hidden="true">⌄</span></span></summary><div class="filter-fields">
- ${pick("Size","size",scoped.flatMap(p=>p.sizes))}
- ${pick("Colour","color",scoped.map(p=>p.color))}
- ${pick("Fit","fit",scoped.map(p=>p.fit||"Regular"))}
-
- ${pick("Availability","available",["In stock","Sold out"])}
- <label>Min ₹<input class="input" type="number" name="min" min="0" step="any" placeholder="0" value="${esc(facets.min)}"></label>
- <label>Max ₹<input class="input" type="number" name="max" min="0" step="any" placeholder="Any" value="${esc(facets.max)}"></label>
- ${btn("Clear filters","clear-filters","text-link")}<p class="filter-error" role="status">${facets.min!==""&&facets.max!==""&&facets.min!=null&&facets.max!=null&&Number(facets.min)>Number(facets.max)?"Minimum price must not exceed maximum price.":""}</p></div></details><div class="selected-filters" aria-label="Selected filters">${selectedFilters()}</div></form>`
 }
 function estimate(value){
  const {min,max}=delivery(value,state.zones);
@@ -185,6 +168,7 @@ function updateProduct(){
 function openProduct(id,size,quick=false){
  const p=products().find(x=>x.id===id);
  if(!p)return;
+ if(nav()==="shop"&&!size&&facets.size?.length===1)size=facets.size[0];
  selection=initialSelection(p,size);
  if(quick)showOverlay("product",{id,quick});
  else{pageSelection=selection;navigate(productPath(p))}
@@ -289,12 +273,15 @@ function header(){const c=content();return (c.announcementVisible&&c.announcemen
 function footer(){const c=content();return `<footer class="footer"><div class="footer-inner"><div>${logo()}<p>${esc(c.tagline)}</p>${c.contactEmail?`<a href="mailto:${esc(c.contactEmail)}">${esc(c.contactEmail)}</a>`:""}${c.contactPhone?`<a href="tel:${esc(c.contactPhone)}">${esc(c.contactPhone)}</a>`:""}</div><div><h3>${esc(c.footerShop)}</h3>${navLinks(true)}</div><div><h3>${esc(c.footerAccount)}</h3>${btn("My account","account","")}${btn("Order history","orders","")}${btn("Wishlist","wishlist","")}</div><div><h3>${esc(c.footerInfo)}</h3>${btn("Store information","info","")}${btn("Shipping","policy","",'data-id="shipping"')}${btn("Returns","policy","",'data-id="return"')}${btn("Privacy","policy","",'data-id="privacy"')}${c.instagram?`<a href="${esc(c.instagram)}" target="_blank" rel="noopener noreferrer">Instagram</a>`:""}${c.footerAdminLink?'<a href="admin.html" class="admin-footer-link">Admin workspace</a>':""}</div></div><div class="footer-bottom"><p>© ${new Date().getFullYear()} ${esc(c.brandName)}</p><span class="demo-note">${D.isDemo()?"Preview mode · illustrative products and prices":""}</span></div></footer>`}
 function card(p,size=""){
  const loved=saved(p.id,size);
+ const selectedSizes=nav()==="shop"&&facets.size?.length?facets.size:p.sizes;
+ const soldOut=!upcoming(p)&&!selectedSizes.some(s=>p.stock?.[s]>0);
+ const tag=soldOut?"Sold out":p.tag;
  const attrs=`data-id="${esc(p.id)}" data-size="${esc(size)}"`;
  const count=products().filter(x=>(x.styleId||x.id)===(p.styleId||p.id)).length;
  return `<article class="product-card"><div class="product-media">
  <button class="product-open" aria-label="View ${esc(p.name)}" data-action="product" ${attrs}>${cardImages(p)}</button>
  <button class="quick-view" type="button" data-action="quick" ${attrs} aria-haspopup="dialog" aria-label="Quick view ${esc(p.name)}">${icon("eye")}<span>Quick view</span></button>
- ${p.tag?`<span class="product-tag">${esc(p.tag)}</span>`:""}
+ ${tag?`<span class="product-tag${soldOut?" unavailable":""}">${esc(tag)}</span>`:""}
  <button class="heart icon-btn ${loved?"saved":""}" aria-label="${loved?"Remove from wishlist":"Add to wishlist"}" aria-pressed="${loved}" data-action="heart" ${attrs}>${icon("heart")}</button></div>
  <div class="product-info"><div>${btn(esc(p.name),"product","",attrs)}
  <p>${esc(p.color)}${size?" · Size "+esc(size):count>1?" · "+count+" colours":""}</p>
@@ -321,10 +308,18 @@ categories:cats.length?`<section id="categories"><div id="category-flow"><div cl
 featured:railGarments(products(),state.commerce,c.featuredLimit).length?`<section id="new-collection" class="section" style="padding-top:24px"><div class="section-heading"><div><div class="eyebrow">${esc(c.featuredEyebrow)}</div><h2>${esc(c.featuredTitle)}</h2></div>${btn(esc(c.featuredButton),"category","text-link",'data-cat="All"')}</div><div class="zoo-rail" id="collection-rail"><div class="rail-placeholder" aria-label="Loading collection"></div></div></section>`:"",
 promo:`${lookbookProducts(products(),state.commerce?.lookbook).length?'<section id="lookbook" class="zoo-lookbook" aria-label="ZOO Clothing lookbook"></section>':""}<section class="promo"><div class="promo-copy"><div class="eyebrow">${esc(c.promoEyebrow)}</div><h2>${esc(c.promoTitle).replaceAll("\n","<br>")}</h2><p>${esc(c.promoText)}</p>${btn(esc(c.promoButton),"category","btn accent",`data-cat="${esc(c.promoTarget)}"`)}</div>${photo({image:c.promoImage,name:"Collection editorial"})}</section>`};
 return `<main id="main"><section class="hero">${heroImg(c)}<div class="hero-copy"><div class="eyebrow">${esc(c.heroEyebrow)}${D.isDemo()||state.catalogPreview?" · SAMPLE":""}</div><h1>${esc(c.heroTitle).split("|").map((v,i)=>i?"<em>"+v+"</em>":v).join("<br>")}</h1><p>${esc(c.heroSub)}</p>${btn(esc(c.heroButton),"category","btn accent",`data-cat="${esc(c.heroTarget)}"`)}</div></section>${c.sections.filter(s=>c.enabled[s]!==false).map(s=>blocks[s]||"").join("")}${state.commerce?.combo?.enabled?`<section class="section home-fits">${comboBanner(state.commerce.combo)}</section>`:""}${drops()}</main>`}
-function collection(){
- return searchProducts(products().filter(p=>matches({...p,fit:p.fit||"Regular",price:sale(p,state.commerce)},facets)&&!(upcoming(p)&&facets.available)&&(filter==="All"||p.category===filter)),search);
+const scopedProducts=()=>products().filter(p=>filter==="All"||p.category===filter);
+const collection=(selection=facets)=>matchingProducts(scopedProducts(),selection,search,sort,state.commerce);
+function shop(){
+ const list=collection(),c=content();
+ const title=filter==="All"?c.shopTitle:(c.navItems.find(x=>x.category===filter)?.label||filter);
+ return `<main id="main" class="browse"><section class="section">
+ <div class="browse-heading"><div><h1>${esc(title)}</h1><p>${esc(c.shopText)}</p></div>
+ <span id="result-count" role="status" aria-live="polite">${countLabel(list.length)}</span></div>
+ ${comboBanner(state.commerce?.combo)}
+ ${toolbar(["All",...D.CATEGORIES],filter,c.navItems,search,sort,facets)}
+ <div id="collection-grid">${grid(list)}</div></section></main>`;
 }
-function shop(){let list=collection();if(sort==="new")list.sort((a,b)=>Number(!!b.featured)-Number(!!a.featured));if(sort==="low")list.sort((a,b)=>sale(a,state.commerce)-sale(b,state.commerce));if(sort==="high")list.sort((a,b)=>sale(b,state.commerce)-sale(a,state.commerce));return '<main id="main"><div class="shop-title"><p class="eyebrow">ZOO / Shop</p><h1>'+esc(filter==="All"?content().shopTitle:(content().navItems.find(x=>x.category===filter)?.label||filter))+'</h1><p>'+esc(content().shopText)+'</p></div><section class="section" style="padding-top:22px">'+comboBanner(state.commerce?.combo)+fitStrip(facets.fit,products().map(p=>p.fit||"Regular"))+'<div class="filters">'+["All",...D.CATEGORIES].map(v=>btn(esc(content().navItems.find(x=>x.category===v)?.label||v),"category","chip "+(filter===v?"active":""),'data-cat="'+v+'"')).join("")+'<div class="smart-search"><input class="search" id="search" type="search" placeholder="Search collection" aria-label="Search products" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="suggestions" aria-autocomplete="list" value="'+esc(search)+'"><div role="listbox" id="suggestions" aria-label="Suggested products" hidden></div></div><select class="input" style="width:auto" id="sort" aria-label="Sort products"><option value="new">Featured</option><option value="low" '+(sort==="low"?"selected":"")+'>Price: low to high</option><option value="high" '+(sort==="high"?"selected":"")+'>Price: high to low</option></select></div>'+filters()+'<p role="status" aria-live="polite" style="font-size:.83rem;color:var(--muted);margin-bottom:14px">'+list.length+(list.length===1?' product':' products')+'</p>'+grid(list)+'</section></main>'}
 function wishlistPage(){
  const entries=wishlist.filter(w=>findProduct(w.id));
  return `<main id="main"><div class="shop-title"><h1>${esc(content().wishlistTitle)}</h1><p>${esc(content().wishlistText)}</p></div>
@@ -646,7 +641,7 @@ case "fg-shop":{
 }
 case"shop-fit":{
  const fit=b.dataset.fit;
- if(nav()==="shop"){facets.fit=fit;refreshResults();$("#shop-filters")?.scrollIntoView({block:"center"})}
+ if(nav()==="shop"){facets.fit=fit;refreshResults();$(".browse-tools")?.scrollIntoView({block:"center"})}
  else{filter="All";facets={fit};search="";navigate("shop")}
  break;
 }
@@ -665,7 +660,36 @@ case"apply-coupon":case"remove-coupon":{
  }catch(err){panel.querySelector('p[role=status]').textContent=err.message}
  break
 }
-case"remove-filter":delete facets[b.dataset.key];{const form=$("#shop-filters");if(form.elements[b.dataset.key])form.elements[b.dataset.key].value="";refreshResults();form.querySelector("summary")?.focus({preventScroll:true})}break;
+case"browse-category":{
+ filter=b.dataset.cat;
+ const scope=scopedProducts();
+ for(const key of ["size","fit","color"]){
+  if(!facets[key])continue;
+  const choices=[facets[key]].flat().filter(v=>scope.some(p=>key==="size"?p.sizes.includes(v):(key==="fit"?p.fit||"Regular":p.color)===v));
+  if(choices.length)facets[key]=choices;else delete facets[key];
+ }
+ const x=b.parentElement.scrollLeft;
+ render();
+ const tab=$('.browse-tab[aria-pressed="true"]');
+ tab.parentElement.scrollLeft=x;
+ tab.focus({preventScroll:true});
+ tab.scrollIntoView({block:"nearest",inline:"nearest"});
+ break;
+}
+case"open-filters":
+ openFilters(scopedProducts(),facets,D.SIZE_LIST,draft=>collection(draft).length,draft=>{facets=draft;refreshResults()});break;
+case"stock-only":
+ if(facets.available==="In stock")delete facets.available;else facets.available="In stock";
+ refreshResults();break;
+case"reset-facets":case"remove-filter":{
+ const key=b.dataset.key;
+ if(a==="reset-facets")facets={};
+ else if(Array.isArray(facets[key])){
+  facets[key]=facets[key].filter(v=>v!==b.dataset.value);
+  if(!facets[key].length)delete facets[key];
+ }else delete facets[key];
+ refreshResults();$(".browse-trigger")?.focus({preventScroll:true});break;
+}
 case"clear-filters":facets={};filter="All";sort="new";search="";if(nav()==="shop")render();else navigate("shop");break;
 case"pin":checkPin($("#delivery-pin"));break;
 case"colour":openProduct(id,selection.size,!!overlay?.quick);break;
@@ -762,7 +786,6 @@ case"invoice":showOverlay("invoice",{id});break;
 case"print":{const w=window.open("","_blank");if(!w){toast("Allow pop-ups to print the invoice.");break}w.opener=null;w.document.write('<!doctype html><html><head><title>Order bill</title><style>body{font:16px Arial;max-width:700px;margin:40px auto;padding:20px}.spread{display:flex;justify-content:space-between;gap:16px}img{max-width:115px}p{line-height:1.5}</style></head><body>'+$("#print-invoice").innerHTML.replace(/src="(assets\/[^"]+)"/g,(_,p)=>'src="'+new URL(p,location.href).href+'"')+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),250);break}
 case"info":showOverlay("info");break;case"policy":showOverlay("policy",{id});break;case"reload":location.reload();break;default:break}});
 document.addEventListener("input",e=>{const t=e.target;if(t.form?.id==="size-finder")t.form.querySelector(".size-result").textContent="";if(t.id==="delivery-pin"){t.closest(".pin-box").querySelector("p").textContent="";if(t.value.length===6)checkPin(t)}
- if(t.form?.id==="shop-filters"){facets[t.name]=t.value;refreshResults();return}
  if(t.id==="search"){
   search=t.value;refreshResults();showSuggestions();
   const available=(window.visualViewport?.height||window.innerHeight)-t.getBoundingClientRect().bottom;
@@ -787,22 +810,24 @@ document.addEventListener("keydown",e=>{
  const options=[...document.querySelectorAll("#suggestions [role=option]")];
  if(!options.length)return;
  const index=options.findIndex(el=>el.getAttribute("aria-selected")==="true");
- if(e.key==="Enter"){options[Math.max(0,index)].click();return}
+ if(e.key==="Enter"){
+  if(index>=0)options[index].click();
+  else{showSuggestions(true);e.target.blur()}
+  return;
+ }
  const next=e.key==="ArrowDown"?(index+1)%options.length:index<=0?options.length-1:index-1;
  options.forEach((el,i)=>el.setAttribute("aria-selected",String(i===next)));
  options[next].scrollIntoView({block:"nearest"});e.target.setAttribute("aria-activedescendant",options[next].id);
 });
 function refreshResults(){
- const form=$("#shop-filters");
- if(!form)return;
- document.querySelectorAll("[data-fit]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.fit===(facets.fit||""))));
- const template=document.createElement("template");template.innerHTML=shop();
- form.querySelector(".filter-error").textContent=template.content.querySelector(".filter-error").textContent;
- form.elements.fit.value=facets.fit||"";
- form.querySelector(".selected-filters").innerHTML=selectedFilters();
- form.querySelector(".filter-badge").textContent=Object.values(facets).filter(v=>v!==""&&v!=null).length||"";
- const count=form.nextElementSibling, fresh=template.content.querySelector("#shop-filters").nextElementSibling;
- count.textContent=fresh.textContent;count.nextElementSibling.replaceWith(fresh.nextElementSibling);
+ const gridHost=$("#collection-grid");
+ if(!gridHost)return;
+ const list=collection();
+ $(".browse-trigger").innerHTML=filterButton(facets);
+ $(".stock-only").setAttribute("aria-pressed",String(facets.available==="In stock"));
+ $(".refine-active").innerHTML=activeFilters(facets);
+ $("#result-count").textContent=countLabel(list.length);
+ gridHost.innerHTML=grid(list);
 }
 document.addEventListener("change",e=>{
  if(e.target.dataset.compareSize){
@@ -810,7 +835,6 @@ document.addEventListener("change",e=>{
   compareSizes[id]=e.target.value;render();$(".compare-scroll").scrollLeft=scroll;
   Array.from(document.querySelectorAll("[data-compare-size]")).find(el=>el.dataset.compareSize===id)?.focus({preventScroll:true});
  }
- if(e.target.form?.id==="shop-filters"){facets[e.target.name]=e.target.value;refreshResults()}
  if(e.target.id==="delivery-choice")fillAddress(e.target.value);
  if(e.target.id==="sort"){sort=e.target.value;refreshResults()}
 });
@@ -868,7 +892,7 @@ function returnToProduct(){
 }
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&overlay){if(["guide","finder"].includes(overlay.type))returnToProduct();else closeOverlay()}if(e.key==="Tab"&&overlay){const nodes=focusableElements($("#overlay"));if(nodes.length){if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}}}});
 window.addEventListener("storage",e=>{if(syncOwner)return;if(e.key===shopKey("cart")||e.key===shopKey("wishlist")){cart=cleanList(get(shopKey("cart"),[]),"bag");wishlist=readWishes();if(!$("#checkout-form")?.contains(document.activeElement))render()}});
-window.addEventListener("hashchange",()=>{overlay=null;document.body.style.overflow="";render();window.scrollTo({top:0,behavior:"instant"})});
+window.addEventListener("hashchange",()=>{$(".refine-sheet[open]")?.close();overlay=null;document.body.style.overflow="";render();window.scrollTo({top:0,behavior:"instant"})});
 if(previewMode){window.addEventListener("message",e=>{if(e.origin===location.origin&&e.source===window.parent&&e.data?.type==="zoo-preview"){previewContent=normalizeContent(e.data.content);render()}});document.body.classList.add("preview-mode");window.parent.postMessage({type:"zoo-preview-ready"},location.origin)}
 function refreshReleases(){
  const now=Date.now();
@@ -885,7 +909,7 @@ function refreshReleases(){
    if(product&&!upcoming(product))el.insertAdjacentHTML("beforeend",comboPicker(product,cart));
   }
  }
- if(launched&&nav()==="shop"&&facets.available&&$("#shop-filters"))refreshResults();
+ if(launched&&nav()==="shop"&&facets.available&&$("#collection-grid"))refreshResults();
 }
 window.setInterval(refreshReleases,1000);
 document.addEventListener("visibilitychange",refreshReleases);
@@ -893,4 +917,4 @@ render();D.init(d=>{
  const sourceChanged=d.catalogPreview!==state.catalogPreview||d.catalogLoading!==state.catalogLoading;
  state={...state,...d};
  if(sourceChanged)connectShopping(user);
- error=d.connectionError||"";ready=!d.catalogLoading||!!error||["account","orders","addresses"].includes(nav());checkWatches();if(!$("#review")?.contains(document.activeElement)&&!$("#checkout-form")?.contains(document.activeElement)&&!document.activeElement?.closest("#auth-form,#reset-form,#address-form"))render()},(u,r)=>{user=u;role=r;connectShopping(u);loadBook(u,r);render()}).catch(e=>{ready=true;error=e.message;render()});
+ error=d.connectionError||"";ready=!d.catalogLoading||!!error||["account","orders","addresses"].includes(nav());checkWatches();if(!$("#review")?.contains(document.activeElement)&&!$("#checkout-form")?.contains(document.activeElement)&&!document.activeElement?.closest("#auth-form,#reset-form,#address-form,#search"))render()},(u,r)=>{user=u;role=r;connectShopping(u);loadBook(u,r);render()}).catch(e=>{ready=true;error=e.message;render()});

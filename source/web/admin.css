@@ -1,4 +1,14 @@
 /* Dedicated administration surface */
+.admin-entry .login-panel .field input,.admin-entry .login-panel .btn{border-radius:10px;min-height:49px;font-size:1rem}
+.admin-entry .login-panel .field{margin-bottom:18px}
+.admin-entry .login-panel .auth-separator{margin-block:20px}
+@media(max-width:920px){
+ .admin-entry .admin-login{display:flex;flex-direction:column}
+ .admin-entry .login-brand{min-height:0;flex-direction:row;align-items:center;padding:16px 6%}
+ .admin-entry .login-brand h1,.admin-entry .login-brand p:not(.eyebrow){display:none}
+ .admin-entry .login-brand .eyebrow{margin:0}
+ .admin-entry .login-panel{flex:1;align-items:start;padding:clamp(30px,8vh,80px) 6%}
+}
 .admin-entry{background:#f4f5f2}
 .admin-entry .admin{grid-template-columns:228px minmax(0,1fr)}
 .admin-entry .sidebar{background:#121410;padding:24px 14px 14px;gap:8px}

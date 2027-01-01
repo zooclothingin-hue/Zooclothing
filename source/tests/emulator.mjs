@@ -27,7 +27,7 @@ try{
  assert.equal(returning.uid,uid);
  const cust=await returning.getIdToken();
  await signOut(auth);
- const staff=(await signInWithCredential(auth,GoogleAuthProvider.credential(JSON.stringify({sub:"user-"+tag,email:"owner-"+email,email_verified:true})))).user;
+ const staff=(await signInWithCredential(auth,GoogleAuthProvider.credential(JSON.stringify({sub:"user-"+tag,email:"zooclothingin@gmail.com",email_verified:true})))).user;
  const second=await staff.getIdToken();
  console.log("PASS: local email account, sign-out, return login and simulated Google account.");
  const bag="shopping/"+uid+"/bag",wishlist="shopping/"+uid+"/wishlist";
@@ -47,8 +47,18 @@ try{
  assert.equal((await read("addresses/"+uid,second)).status,401);
  assert.equal((await read("store/customerOrders/"+uid,second)).status,401);
  console.log("PASS: private shopping lists, cross-account isolation, private orders, catalogue protection and validation.");
+ const otherGoogle=(await signInWithCredential(auth,GoogleAuthProvider.credential(JSON.stringify({sub:"other-"+tag,email:"other-"+email,email_verified:true})))).user;
+ await admin.auth().setCustomUserClaims(otherGoogle.uid,{admin:true});
+ assert.equal((await read("store/orders",await otherGoogle.getIdToken(true))).status,401);
+ await signOut(auth);
  await admin.auth().setCustomUserClaims(staff.uid,{admin:true});
  const staffToken=await staff.getIdToken(true);
+ const ownerPassword=crypto.randomUUID();
+ await admin.auth().updateUser(staff.uid,{password:ownerPassword});
+ const ownerLogin=await signInWithEmailAndPassword(auth,"zooclothingin@gmail.com",ownerPassword);
+ assert.equal(ownerLogin.user.uid,staff.uid);
+ assert.equal((await read("store/orders",await ownerLogin.user.getIdToken())).status,200);
+ console.log("PASS: only the verified owner can use admin access via Google or password.");
  const id=crypto.randomUUID(),publicId="zoo-clothing/public/"+id,url="https://res.cloudinary.com/g69hlfos/image/upload/v1/"+publicId+".webp";
  const asset={id,publicId,url,alt:"Tee",size:512,createdAt:Date.now()},media="store/media/"+id;
  assert.equal((await read(media,cust,asset)).status,401);
@@ -58,7 +68,8 @@ try{
  assert.equal((await read(media,staffToken)).status,200);
  console.log("PASS: admin-only photo registration, Cloudinary URL validation and overwrite protection.");
  const customerAuth={uid,token:{email,firebase:{sign_in_provider:"password"}}};
- const adminAuth={uid:staff.uid,token:{admin:true}};
+ const adminAuth={uid:staff.uid,token:(await staff.getIdTokenResult()).claims};
+ await assert.rejects(fn.setZones.run({auth:{uid,token:{admin:true,email,email_verified:true,firebase:{sign_in_provider:"google.com"}}},data:{zones:[]}}),/Administrator/);
  const product={id:productId,price:45000,name:"Test shirt",stock:{M:3},sizes:["M"],status:"published",category:"Shirts",image:url,expectedUpdatedAt:null};
  await assert.rejects(fn.saveProduct.run({auth:customerAuth,data:{product}}),/Administrator/);
  await fn.saveProduct.run({auth:adminAuth,data:{product}});

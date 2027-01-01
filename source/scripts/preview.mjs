@@ -1,4 +1,5 @@
 import {createServer} from "node:http";
+import {demoOwner} from "./demo-owner.mjs";
 import worker from "../dist/server/index.js";
 const args=process.argv.slice(2);
 const flag=name=>args.includes(name)?args[args.indexOf(name)+1]:undefined;
@@ -9,7 +10,8 @@ createServer(async(req,res)=>{
  try{
   const method=req.method,body=["GET","HEAD"].includes(method)?undefined:req;
   const request=new Request("http://"+req.headers.host+req.url,{headers:req.headers,method,body,duplex:"half"});
-  const response=args.includes("--demo")&&new URL(request.url).pathname==="/config.js"
+  const demoPath=args.includes("--demo")&&new URL(request.url).pathname;
+  const response=demoPath==="/demo/owner"?await demoOwner(request):demoPath==="/config.js"
    ?new Response("window.ZOO_CONFIG={firebase:null};",{headers:{"Content-Type":"text/javascript","Cache-Control":"no-store"}})
    :await worker.fetch(request,env);
   res.writeHead(response.status,Object.fromEntries(response.headers));

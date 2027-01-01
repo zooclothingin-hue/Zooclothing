@@ -15,10 +15,10 @@
         ".read": true
       },
       "products": {
-        ".read": "auth != null && auth.token.admin === true"
+        ".read": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password')"
       },
       "orders": {
-        ".read": "auth != null && auth.token.admin === true"
+        ".read": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password')"
       },
       "customerOrders": {
         "$uid": {
@@ -26,9 +26,9 @@
         }
       },
       "media": {
-        ".read": "auth != null && auth.token.admin === true",
+        ".read": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password')",
         "$photo": {
-          ".write": "auth != null && auth.token.admin === true && !data.exists() && newData.exists()",
+          ".write": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password') && !data.exists() && newData.exists()",
           ".validate": "$photo.matches(/^[a-f0-9-]{36}$/) && newData.hasChildren(['id','publicId','url','alt','size','createdAt'])",
           "id": {
             ".validate": "newData.isString() && newData.val() === $photo"
@@ -54,16 +54,20 @@
         }
       },
       "audit": {
-        ".read": "auth != null && auth.token.admin === true"
+        ".read": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password')"
       },
       "revisions": {
-        ".read": "auth != null && auth.token.admin === true"
+        ".read": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && (auth.token.firebase.sign_in_provider === 'google.com' || auth.token.firebase.sign_in_provider === 'password')"
       },
       "zones": {
         ".read": true
       },
       "reviews": {
         ".read": true
+      },
+      "reviewClaims": {
+        ".read": false,
+        ".write": false
       },
       "commerce": {
         ".read": true

@@ -2,6 +2,7 @@ import {build} from "esbuild";
 import {readdir,readFile,mkdir,copyFile} from "node:fs/promises";
 import {extname,sep} from "node:path";
 await build({entryPoints:["firebase-web.js"],outfile:"web/firebase-web.js",bundle:true,minify:true,platform:"browser",format:"esm",target:"es2022"});
+await copyFile("functions/owner.mjs","web/owner.mjs");
 await copyFile("functions/inventory.mjs","web/inventory.mjs");
 const formats={".woff":"font/woff",".woff2":"font/woff2",".csv":"text/csv; charset=utf-8",".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".mjs":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".txt":"text/plain; charset=utf-8",".webp":"image/webp",".jpg":"image/jpeg",".png":"image/png",".svg":"image/svg+xml"};
 const files={};
