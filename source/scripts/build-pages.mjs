@@ -10,7 +10,7 @@ for(const page of ["index","admin"]){
  await writeFile(new URL(`../dist/pages/source/web/${page}.html`,import.meta.url),html);
 }
 await writeFile(new URL("../dist/pages/.nojekyll",import.meta.url),"");
-for(const file of ["index.html","admin.html","app.js","admin.js","refine.js","refine.css","owner.mjs","tee-lab.js","tee-three.js"]){
+for(const file of ["index.html","admin.html","app.js","admin.js","refine.js","refine.css","owner.mjs","tee-lab.js","tee-three.js","tee-options.js","tee-editor.js"]){
  if(!(await readFile(new URL(`../dist/pages/${file}`,import.meta.url))).length)throw Error(`Missing Pages asset ${file}`);
 }
 console.log("GitHub Pages storefront and legacy links prepared.");

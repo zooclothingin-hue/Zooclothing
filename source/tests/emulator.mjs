@@ -61,6 +61,30 @@ try{
  const staffToken=await ownerLogin.user.getIdToken();
  assert.equal((await read("store/orders",staffToken)).status,200);
  console.log("PASS: only the verified owner's password sign-in can use admin access.");
+ const options={enabled:true,revision:1,shipping:5000,colors:[["Black","#111111"]],fits:["Slim","Classic"],fabrics:["Cotton","Linen"],prices:[[65000,70000],[75000,0]]};
+ assert.equal((await read("teeOptions",cust,options)).status,401);
+ assert.equal((await read("teeOptions",googleOwnerToken,options)).status,401);
+ assert.equal((await read("teeOptions",staffToken,options)).status,200);
+ const teePath="teeOrders/TEE-"+crypto.randomUUID();
+ const photo="data:image/jpeg;base64,"+"a".repeat(160);
+ const tee={uid,email,createdAt:{".sv":"timestamp"},name:"Test",address:"Demo",pin:"600001",phone:"9999999999",revision:1,shipping:5000,colorIndex:"0",color:"Black",hex:"#111111",fitIndex:"0",fabricIndex:"1",fit:"Slim",fabric:"Linen",price:70000,qty:2,size:"M",front:photo,back:photo};
+ tee.frontPrint=photo.replace("jpeg","webp");
+ assert.equal((await read(teePath,cust,{...tee,frontPrint:"invalid"})).status,401);
+ for(const patch of [{price:1},{price:65000},{progress:{payment:"Paid"}},{revision:0},{fitIndex:"1",fit:"Classic",price:0},{qty:-1},{extra:true},{uid:staff.uid}]){
+  assert.equal((await read(teePath,cust,{...tee,...patch})).status,401);
+ }
+ assert.equal((await read(teePath,cust,tee)).status,200);
+ assert.equal((await read(teePath,cust,tee)).status,401);
+ assert.equal((await read(teePath,cust)).status,200);
+ assert.equal((await read(teePath,second)).status,401);
+ assert.equal((await read("teeOrders",cust)).status,401);
+ const byOwner=token=>fetch(local+'/teeOrders.json?ns='+namespace+'&orderBy=%22uid%22&equalTo=%22'+uid+'%22&auth='+encodeURIComponent(token));
+ assert.equal((await byOwner(cust)).status,200);
+ assert.equal((await byOwner(second)).status,401);
+ assert.equal((await read(teePath+"/progress",cust,{payment:"Paid"})).status,401);
+ assert.equal((await read(teePath+"/progress",staffToken,{status:"Confirmed"})).status,200);
+ assert.equal((await read(teePath,staffToken)).status,200);
+ console.log("PASS: Tee Lab price matrix, private artwork and staff fulfilment.");
  const id=crypto.randomUUID(),publicId="zoo-clothing/public/"+id,url="https://res.cloudinary.com/g69hlfos/image/upload/v1/"+publicId+".webp";
  const asset={id,publicId,url,alt:"Tee",size:512,createdAt:Date.now()},media="store/media/"+id;
  assert.equal((await read(media,cust,asset)).status,401);

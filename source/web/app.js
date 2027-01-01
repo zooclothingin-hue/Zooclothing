@@ -1,3 +1,4 @@
+import {teeOptions,teeCheckout,checkTee} from "./tee-options.js";
 import {focusableElements,labelScrollRegions} from "./accessibility.mjs";
 import {cleanList} from "./firebase-session.mjs";
 import {loginFields,performLogin} from "./login.js";
@@ -301,7 +302,18 @@ function comboPage(){
  ${grid(products())}</main>`;
 }
 let fitSelection={};
-let teeObserver;
+let teeObserver,customTee;
+function reviewTee(design){
+ if(previewMode)return toast("Preview only.");
+ customTee={...design,id:"TEE-"+crypto.randomUUID()};
+ navigate("tee-checkout");
+}
+function customCheckout(){
+ if(!customTee)return '<main id="main" class="section"><a class="btn" href="#tee-lab">Design a T-shirt</a></main>';
+ if(!user)return authForm();
+ if(role==="admin")return account();
+ return teeCheckout(customTee,user,D.isDemo());
+}
 function setupTeeLab(){
  teeObserver?.disconnect();
  const host=$("#tee-lab");
@@ -309,7 +321,7 @@ function setupTeeLab(){
  async function load(){
   try{
    const {mountTeeLab}=await import("./tee-lab.js");
-   if(host.isConnected)mountTeeLab(host);
+   if(host.isConnected)mountTeeLab(host,teeOptions(state.teeOptions,D.isDemo()),reviewTee);
   }catch{
    host.innerHTML='<button class="btn" type="button">Retry Tee Lab</button>';
    host.querySelector("button").onclick=load;
@@ -574,7 +586,7 @@ function enterHomeSection(section){
 function render(){const page=nav();if(placingOrder&&checkingOut()&&$("#checkout-form"))return;stopMotion?.();stopMotion=null;carousel?.dispose();carousel=null;releaseRail?.();releaseRail=null;releaseLookbook?.();releaseLookbook=null;orderButton?.dispose();orderButton=null;if(page==="admin"&&!previewMode){location.replace("admin.html");return}const c=content();document.documentElement.style.setProperty("--olive",/^#[0-9a-f]{6}$/i.test(c.accent)?c.accent:"#c8d0a3");document.title=c.seoTitle;document.querySelector('meta[name="description"]')?.setAttribute("content",c.seoDescription);if(!ready){$("#app").innerHTML=skeleton();return}if(error){$("#app").innerHTML='<main class="section"><h1>Connection unavailable</h1><p>'+esc(error)+'</p>'+btn("Retry","reload","btn")+'</main>';return}
  const existing=checkingOut()&&previousPage===page?$("#checkout-form"):null;
  const draft=existing&&existing.dataset.owner===user?.uid?new FormData(existing):null;
- const views={home,shop,combo:comboPage,wishlist:wishlistPage,account,orders:()=>account(true),checkout,buy:checkout,
+ const views={"tee-checkout":customCheckout,home,shop,combo:comboPage,wishlist:wishlistPage,account,orders:()=>account(true),checkout,buy:checkout,
   compare:()=>comparison(compareItems(),D.guideFor,priceLabel,compareSizes),addresses:()=>user?role==="admin"?account():bookPending?'<main id="main" class="section">Loading addresses…</main>':addressPage(book,editingAddress,D.isDemo()):authForm()};
  const body=page.startsWith("product/")?productPage():(Object.hasOwn(views,page)?views[page]:home)();
  const notice=state.connectionWarning||(state.catalogPreview&&(["shop","combo","wishlist"].includes(page)||pageId()||checkingOut())?"Sample collection · Orders open when the shop publishes its first products.":"");
@@ -906,6 +918,20 @@ case"auth-form":await performLogin(async()=>{
  await D.signIn(String(f.get("email")),String(f.get("password")||""),String(f.get("name")||""),authMode==="register");
  authMode="signin";
 });break;
+case "tee-checkout":{
+ if(!customTee||!user||!f.has("consent"))throw Error("Review your tee and delivery details.");
+ const current=customTee;
+ checkTee(current,teeOptions(state.teeOptions,D.isDemo()));
+ const submit=form.querySelector("button[type=submit]");
+ submit.disabled=true;
+ try{
+ const order=await D.orderTee(current,Object.fromEntries(f));
+ if(customTee===current){
+ customTee=null;expandedOrder={id:order.id,view:"confirmation"};navigate("orders");toast("Order "+order.id+" placed.");
+ }
+ }finally{submit.disabled=false}
+ break;
+}
 case"checkout-form":await submitOrder(form,f);break;
 default:break}})});
 function returnToProduct(){
@@ -942,4 +968,4 @@ render();D.init(d=>{
  const sourceChanged=d.catalogPreview!==state.catalogPreview||d.catalogLoading!==state.catalogLoading;
  state={...state,...d};
  if(sourceChanged)connectShopping(user);
- error=d.connectionError||"";ready=!d.catalogLoading||!!error||["account","orders","addresses"].includes(nav());checkWatches();if(!$("#review")?.contains(document.activeElement)&&!$("#checkout-form")?.contains(document.activeElement)&&!document.activeElement?.closest("#auth-form,#reset-form,#address-form,#search"))render()},(u,r)=>{user=u;role=r;connectShopping(u);loadBook(u,r);render()}).catch(e=>{ready=true;error=e.message;render()});
+ error=d.connectionError||"";ready=!d.catalogLoading||!!error||["account","orders","addresses"].includes(nav());checkWatches();if(!$("#tee-checkout")&&!$("#review")?.contains(document.activeElement)&&!$("#checkout-form")?.contains(document.activeElement)&&!document.activeElement?.closest("#auth-form,#reset-form,#address-form,#search"))render()},(u,r)=>{user=u;role=r;connectShopping(u);loadBook(u,r);render()}).catch(e=>{ready=true;error=e.message;render()});

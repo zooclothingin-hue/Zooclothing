@@ -1,3 +1,5 @@
+import {teeOptions,teePreview} from "./tee-options.js";
+import {teeEditor,readTeeEditor,editTeeRow,syncPrices} from "./tee-editor.js";
 import {focusableElements,labelScrollRegions} from "./accessibility.mjs";
 import {ownerFields,performLogin} from "./login.js";
 import {productExtras,trackingLink} from "./customer-tools.mjs";
@@ -25,14 +27,14 @@ import * as D from "./data.js";
 import {normalizeContent,validateContent,TEXT_LIMITS,validImage,SECTIONS} from "./content-model.mjs";
 import {$,esc,safe,money,date,icon,btn,iconBtn,get,put,photo,status,field,textarea,select} from "./ui.js";
 
-const websiteTabs=["Website CMS","Category carousel","New collection","Lookbook","Shop by fit","Media library"];
+const websiteTabs=["Website CMS","Category carousel","New collection","Tee Lab","Lookbook","Shop by fit","Media library"];
 const tabGroups=[["WORKSPACE",["Overview","Notifications"]],["CATALOGUE",["Products","Inventory"]],["WEBSITE",["Website CMS"]],["BUSINESS",["Orders","Returns","Customers","Invoices","Reports","Promotions"]]];
 const isWebsiteTab=()=>websiteTabs.includes(adminTab);
 const navActive=t=>t===adminTab||(t==="Website CMS"&&isWebsiteTab());
 function websiteNavigation(){return '<section class="website-tools" aria-label="Website editor"><div class="website-tools-intro"><strong>Website editor</strong><span>Design your pages, arrange collections and manage photos.</span></div><nav class="website-tool-links" aria-label="Website editing tools">'+websiteTabs.map(t=>'<a href="#'+tabSlug(t)+'" data-action="admin-tab" data-tab="'+t+'" '+(adminTab===t?'aria-current="page"':'')+'>'+icon(tabIcons[t])+'<span>'+(t==="Website CMS"?'Pages & design':titleFor(t))+'</span></a>').join('')+'</nav></section>'}
 
 const titleFor=t=>({"Website CMS":"Website editor","Media library":"Photos","Inventory":"Stock","Invoices":"Bills","Brand & navigation":"Logo & menu","Hero & ticker":"Main banner","Editorial":"Promotion","Pages & checkout":"Shop & checkout","Footer & policies":"Links & policies","Layout & design":"Page layout"})[t]||t;
-const tabIcons={"Shop by fit":"hanger","Category carousel":"image","New collection":"hanger",Lookbook:"book",Promotions:"tag",Notifications:"bag",Returns:"box","Overview":"dashboard","Products":"box","Inventory":"box","Orders":"bag","Customers":"user","Website CMS":"edit","Media library":"image","Invoices":"receipt","Reports":"chart","Settings":"settings"};
+const tabIcons={"Tee Lab":"hanger","Shop by fit":"hanger","Category carousel":"image","New collection":"hanger",Lookbook:"book",Promotions:"tag",Notifications:"bag",Returns:"box","Overview":"dashboard","Products":"box","Inventory":"box","Orders":"bag","Customers":"user","Website CMS":"edit","Media library":"image","Invoices":"receipt","Reports":"chart","Settings":"settings"};
 const tabSlug=t=>t.toLowerCase().replaceAll(" ","-");
 let adminTab=Object.keys(tabIcons).find(t=>tabSlug(t)===location.hash.slice(1))||"Overview";
 let state={published:D.DEFAULT_CONTENT,products:{},orders:{},media:{},audit:[],revisions:{}},user=null,role=null,ready=false,error="",busyState=false,adminMenu=false,adminSearch="",orderFilter="All",productFilter="All",inventoryFilter="All",overlay=null,productEditor=null,orderEditor=null,toastTimer,draft=null,draftBase=null,cmsTab="Brand & navigation",device="desktop";
@@ -152,7 +154,7 @@ function manageOrder(o){
  const id=esc(o.id);
  return `<h2>Order ${id}</h2><div class="stack">
  <form id="order-form" data-stage="${esc(o.status)}" data-version="${o.updatedAt||o.createdAt||0}">
- <div class="panel"><h3>${esc(o.customer.name)}</h3>
+ <div class="panel"><h3>${esc(o.customer.name)}</h3>${o.tee?teePreview({...o.tee,id:o.id},true):""}
  <p>${esc(o.customer.email)} · ${esc(o.customer.phone)}</p><p>${esc(o.customer.address)}</p>
  <div class="order-lines">${o.items.map(i=>`<div class="spread"><span>${esc(i.name)} · ${esc(i.color||"")} ${esc(i.size)} × ${i.qty}</span><strong>${money(i.price*i.qty)}</strong></div>`).join("")}</div>
  ${breakdown(o)}<div class="spread"><strong>Total ${money(o.total)}</strong>${status(o.payment)}</div></div>
@@ -486,6 +488,7 @@ case "New collection":{
  return adminLead("New collection","Select a piece to edit its photos, name, price or position.",btn("Add product","new-product","btn"))+
   railEditor(allProducts(),selection,railIndex,state.commerce?.rail,!!railDraft,state.published.enabled?.featured!==false,assets());
 }
+case "Tee Lab":return adminLead("Tee Lab","Manage custom T-shirt options and prices.")+teeEditor(teeOptions(state.teeOptions,D.isDemo()));
 case "Lookbook":return adminLead("Homepage lookbook","Choose up to four published products to show above the promotion.")+
  lookbookEditor(allProducts(),lineup(),state.commerce?.lookbook,!!lookDraft,state.published.enabled?.promo!==false);
 case "Promotions":return adminLead("Coupons & offers","Manage combo discounts, coupon codes and timed sales.")+comboSettings(state.commerce)+deals(state.commerce,editingDeal,dealKind);
@@ -494,6 +497,13 @@ case "Returns":return adminLead("Returns & exchanges","Approve exchanges to rese
 case"Products":return productAdmin();case"Inventory":return inventory();case"Orders":return ordersAdmin();case"Customers":return customers();case"Website CMS":return cms();case"Media library":return media();case"Invoices":return invoices();case"Reports":return reports();case"Settings":return settings();default:return overview()}}
 function renderOverlay(){const container=$("#overlay");$("#app").inert=!!overlay;if(!overlay){container.innerHTML="";document.body.style.overflow="";return}if(role!=="admin"){closeOverlay();return}let body="";if(overlay.type==="edit-product")body=productForm();if(overlay.type==="manage-order"){const o=state.orders[overlay.id];body=o?manageOrder(o):"<p>Order not found.</p>"}if(overlay.type==="customer-detail")body=customerDetail(overlay.id);if(overlay.type==="invoice"){const o=state.orders[overlay.id];body=o?invoice(o):"<p>Invoice not found.</p>"}container.innerHTML=`<div class="overlay-back" data-action="backdrop"><section class="dialog admin-dialog" role="dialog" aria-modal="true" aria-label="${esc(({"edit-product":"Product editor","manage-order":"Manage order","customer-detail":"Customer details",invoice:"Order bill"})[overlay.type]||overlay.type)}">${iconBtn("close","Close dialog","close")}${body}</section></div>`;if($("#product-form"))syncCategory($("#product-form"));document.body.style.overflow="hidden"}
 function render(){stopFitPreview();slidePreview?.dispose();slidePreview=null;if(!ready){$("#app").innerHTML='<main class="section"><p>Loading ZOO workspace…</p></main>';return}if(error){$("#app").innerHTML='<main class="section"><h1>Connection unavailable</h1><p>'+esc(error)+'</p>'+btn("Retry","reload","btn")+'</main>';return}$("#app").innerHTML=(role==="admin"&&state.connectionWarning?'<div role="status" class="collection-note">'+esc(state.connectionWarning)+'</div>':"")+admin();showSlidePreview();refreshFitPreview(draft,products());renderOverlay();labelScrollRegions($("#app"));$("#store-preview")?.addEventListener("load",syncPreview);previewObserver?.disconnect();if($("#preview-shell")){previewObserver=new ResizeObserver(resizePreview);previewObserver.observe($("#preview-shell"));resizePreview()}}
+document.addEventListener("input",e=>{
+ if(e.target.matches("#tee-options .tee-row input[type=text]"))syncPrices(e.target.form);
+});
+document.addEventListener("click",e=>{
+ const button=e.target.closest("[data-tee-add],[data-tee-remove]");
+ if(button&&role==="admin")editTeeRow(button);
+});
 function changeTab(t){if(!Object.hasOwn(tabIcons,t))return;updateDraftFromForm();adminTab=t;adminMenu=false;adminSearch="";location.hash=tabSlug(t);render();window.scrollTo(0,0)}
 document.addEventListener("click",e=>{if(e.target.closest(".skip-link")){e.preventDefault();$("#main")?.setAttribute("tabindex","-1");$("#main")?.focus();return}const b=e.target.closest("[data-action]");if(!b)return;const a=b.dataset.action,id=b.dataset.id,i=Number(b.dataset.index);
 if(uploading){e.preventDefault();toast("Please wait for the photo to finish saving.");return}if(a==="backdrop"){if(e.target===b){e.preventDefault();closeOverlay()}return}e.preventDefault();if(a==="close"){closeOverlay();return}if(a==="reload"){location.reload();return}
@@ -589,6 +599,10 @@ if(form.classList.contains("decision")){
  await D.business("decide",{id:form.dataset.id,index:Number(form.dataset.index),decision,note:f.get("note")});render();toast("Customer updated.");return;
 }
 switch(form.id){
+case "tee-options":{
+ await D.publishTeeOptions(readTeeEditor(form));
+ render();toast("Tee Lab published.");break;
+}
 case"combo-settings":{
  await D.business("combo",{enabled:f.has("enabled"),minimum:Number(f.get("combo-minimum")),percent:Number(f.get("combo-percent"))});
  render();toast("Combo settings saved.");break;
@@ -622,7 +636,7 @@ case"order-form":{
  const current=form.dataset.stage;
  const stage=e.submitter?.name==="stage"?e.submitter.value:current;
  if(current!==state.orders[orderEditor]?.status)throw Error("This order changed. Reopen it to see the latest status.");
- if(stage!==current&&["Delivered","Cancelled"].includes(stage)&&!confirm(stage==="Cancelled"?"Cancel this order and put its items back in stock?":"Mark this order as delivered?"))break;
+ if(stage!==current&&["Delivered","Cancelled"].includes(stage)&&!confirm(stage==="Cancelled"?"Cancel this order?":"Mark this order as delivered?"))break;
  await D.changeOrder(orderEditor,{status:stage,expectedStatus:current,expectedUpdatedAt:Number(form.dataset.version),payment:f.get("payment"),paymentRef:String(f.get("paymentRef")),carrier:String(f.get("carrier")||""),trackingUrl:trackingLink(f.get("trackingUrl")),trackingNumber:String(f.get("trackingNumber")||"")});closeOverlay();render();toast("Order updated. Customer tracking reflects the change.");break}
 case"media-form":{const file=f.get("file");toast("Uploading image…");await D.uploadMedia(await preparePhoto(file),String(f.get("alt")));toast("Photo saved. You can now use it on products and pages.");render();break}
 default:break}})});

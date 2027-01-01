@@ -1,3 +1,4 @@
+import {teePreview} from "./tee-options.js";
 import {trackingLink} from "./customer-tools.mjs";
 import {breakdown,requestForm} from "./business-ui.js";
 import {btn,date,esc,money,status} from "./ui.js";
@@ -33,10 +34,10 @@ export function shopperOrder(o,view="",products={}){
  ${breakdown(o)}<div class="spread"><strong>Total ${money(o.total)}</strong><span>Payment ${status(o.payment)}</span></div>
  <div class="order-buttons">${action("View confirmation","confirmation")}${action("Track order","tracking")}${btn("View bill","invoice","btn outline small",`data-id="${id}"`)}</div>
  <div id="details-${id}" class="order-info" ${view?"":"hidden"}>${view==="tracking"?tracking(o):view==="confirmation"?`
- <h4>${title}</h4><p>${esc(stamp(o.createdAt))} · ${id}</p>
+ ${teePreview(o.tee)}<h4>${title}</h4><p>${esc(stamp(o.createdAt))} · ${id}</p>
  ${o.status==="Placed"?"<p>Waiting for the shop to confirm your order.</p>":""}
  <p><strong>Delivery address</strong><br>${esc(o.customer.name)}<br>${esc(o.customer.address)}</p>`:""}</div>
- ${requestForm(o,products)}</article>`;
+ ${o.tee?"":requestForm(o,products)}</article>`;
 }
 
 export function staffActions(o){

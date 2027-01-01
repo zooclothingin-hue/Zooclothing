@@ -1,3 +1,4 @@
+import {teeOptions,teeRecord,checkTee} from "./tee-options.js";
 import {ownerEmail,isOwner} from "./owner.mjs";
 import {reserveStock} from "./inventory.mjs";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "./firebase-session.mjs";
@@ -97,7 +98,7 @@ export const ownerError=()=>ownerMessage;
 const denied="This account does not have administrator access.";
 const demoAuthKey=adminSurface?"zoo-admin-user":"zoo-user";
 function notify(d){listener({...d,published:normalizeContent(d.published)})}
-function notifyDemo(d){if(adminSurface&&currentUser?.role==="admin"){notify(d);return}notify({published:d.published,commerce:d.commerce||{},zones:d.zones||[],reviews:d.reviews||{},products:Object.fromEntries(Object.entries(d.products||{}).filter(([,p])=>p.status==="published")),orders:Object.fromEntries(Object.entries(d.orders||{}).filter(([,o])=>o.uid===currentUser?.uid)),media:{},audit:[],revisions:{}})}
+function notifyDemo(d){if(adminSurface&&currentUser?.role==="admin"){notify(d);return}notify({published:d.published,teeOptions:d.teeOptions||null,commerce:d.commerce||{},zones:d.zones||[],reviews:d.reviews||{},products:Object.fromEntries(Object.entries(d.products||{}).filter(([,p])=>p.status==="published")),orders:Object.fromEntries(Object.entries(d.orders||{}).filter(([,o])=>o.uid===currentUser?.uid)),media:{},audit:[],revisions:{}})}
 function demoUser(){try{const u=JSON.parse(sessionStorage.getItem(demoAuthKey));if(!u||u.isAnonymous||adminSurface!== (u.role==="admin"))return null;return u}catch{return null}}
 function setDemoUser(u){currentUser=u;if(u)sessionStorage.setItem(demoAuthKey,JSON.stringify(u));else sessionStorage.removeItem(demoAuthKey);authListener(u,u?.role||null);notifyDemo(readDemo())}
 function getId(){return "ZOO-"+Date.now().toString(36).toUpperCase()+"-"+crypto.randomUUID().slice(0,6).toUpperCase()}
@@ -110,10 +111,11 @@ let generation=0;
 const report=()=>{
  const staff=adminSurface&&role==="admin";
  const samples=!adminSurface&&!Object.keys(remote.catalog).length;
- notify({...remote,products:staff?remote.products:samples?sampleProducts():remote.catalog,
+ const teeOrders=Object.fromEntries(Object.entries(remote.teeOrders||{}).map(([id,t])=>[id,teeRecord(id,t)]));
+ notify({...remote,orders:{...remote.orders,...teeOrders},products:staff?remote.products:samples?sampleProducts():remote.catalog,
   catalogPreview:samples,connectionWarning:issues.has("privacy")?(adminSurface?paused:"Sample collection · Orders and account syncing are paused during setup."):issues.size?"Some shop information is unavailable. Please refresh or try again later.":""});
 };
-const subscribe=(path,prop,transform=v=>v||{},privateSession=null)=>api.onValue(api.ref(db,path),snap=>{
+const subscribe=(path,prop,transform=v=>v||{},privateSession=null)=>api.onValue(typeof path==="string"?api.ref(db,path):path,snap=>{
  if(privateSession!==null&&privateSession!==generation)return;
  issues.delete(prop);
  if(prop==="catalog"){remote.catalogLoading=false;clearTimeout(timeout)}
@@ -135,6 +137,7 @@ const privacy=checkPrivacy(cfg.firebase.databaseURL).then(ok=>{
  timeout=setTimeout(()=>{
  if(remote.catalogLoading){remote.catalogLoading=false;issues.add("catalog");report()}
 },5000);
+subscribe("teeOptions","teeOptions",v=>v);
 subscribe("store/published","published",v=>normalizeContent(v));
 subscribe("store/catalog","catalog");
 subscribe("store/commerce","commerce");
@@ -145,7 +148,7 @@ api.onAuthStateChanged(auth,async u=>{
  const session=++generation;
  unsubs.forEach(stop=>stop());unsubs=[];
  currentUser=null;role=null;
- remote.orders={};remote.products={};remote.media={};remote.audit=[];remote.revisions={};
+ remote.teeOrders={};remote.orders={};remote.products={};remote.media={};remote.audit=[];remote.revisions={};
  for(const prop of ["orders","products","media","audit","revisions","auth"])issues.delete(prop);
  if(u?.isAnonymous){await api.signOut(auth);return}
  if(u){
@@ -168,6 +171,8 @@ api.onAuthStateChanged(auth,async u=>{
   currentUser=u;role=owner?"admin":"customer";
   if(!privateReady){authListener(u,role);report();return}
   const watch=(path,prop,transform)=>unsubs.push(subscribe("store/"+path,prop,transform,session));
+  const tees=api.ref(db,"teeOrders");
+  if(adminSurface||role!=="admin")unsubs.push(subscribe(adminSurface?tees:api.query(tees,api.orderByChild("uid"),api.equalTo(u.uid)),"teeOrders",v=>v||{},session));
   if(role==="admin"&&adminSurface){
    watch("products","products");watch("orders","orders");watch("media","media");
    watch("audit","audit",v=>Object.values(v||{}).sort((a,b)=>b.at-a.at));watch("revisions","revisions");
@@ -231,6 +236,65 @@ export function saveShopping(kind,items){
  const list=cleanList(items,kind);
  return api.set(api.ref(db,"shopping/"+currentUser.uid+"/"+kind),list.length?list:null);
 }
+export async function publishTeeOptions(next){
+ if(!adminSurface||(!demo?role:currentUser?.role)!=="admin")throw Error("Administrator access required.");
+ const stale="Tee Lab has changed. Reload the editor before publishing.";
+ if(demo){
+  const d=readDemo();
+  if((d.teeOptions?.revision||0)!==next.revision-1)throw Error(stale);
+  d.teeOptions=next;saveDemo(d);return;
+ }
+ requirePrivateStore();
+ const ref=api.ref(db,"teeOptions");
+ await api.get(ref);
+ const result=await api.runTransaction(ref,old=>((old?.revision||0)===next.revision-1?next:undefined),{applyLocally:false});
+ if(!result.committed)throw Error(stale);
+}
+export async function orderTee(design,f){
+ if(!currentUser||adminSurface||currentUser.isAnonymous||role==="admin"||currentUser.role==="admin")throw Error("Sign in as a customer.");
+ const {id,...print}=design;
+ const t={...print,uid:currentUser.uid,email:currentUser.email,name:f.name.trim(),address:f.address.trim(),phone:f.phone.trim(),pin:f.pin.trim(),createdAt:Date.now()};
+ if(!t.name||!t.address||!/^\+?[0-9 ()-]{7,20}$/.test(t.phone)||!/^\d{7,15}$/.test(t.phone.replace(/\D/g,""))||!(/^[1-9]\d{5}$/).test(t.pin))throw Error("Enter your name, delivery address, phone and six-digit PIN.");
+ const d=demo?readDemo():remote;
+ checkTee(t,teeOptions(d.teeOptions,demo));
+ if(Object.keys(d.zones||{}).length)delivery(t.pin,d.zones);
+ if(demo){
+  if(d.orders[id]?.uid===t.uid)return d.orders[id];
+  d.orders[id]=teeRecord(id,t);
+  audit(d,"Custom T-shirt ordered",id);saveDemo(d);return d.orders[id];
+ }
+ requirePrivateStore();
+ const dest=api.ref(db,"teeOrders/"+id);
+ try{
+  await api.set(dest,{...t,createdAt:{".sv":"timestamp"}});
+ }catch{
+  // A retry after a lost response must never create a second order.
+  const existing=await api.get(dest).catch(()=>null);
+  if(existing?.val()?.uid===t.uid)return teeRecord(id,existing.val());
+  throw Error("Could not confirm this order. Check My orders or try again with the same design.");
+ }
+ return teeRecord(id,t);
+}
+async function updateTee(id,patch){
+ requirePrivateStore();
+ if(role!=="admin"||!STATUS.includes(patch.status)||!["Paid","Pending","Refunded"].includes(patch.payment))throw Error("Invalid order update.");
+ const dest=api.ref(db,"teeOrders/"+id+"/progress");
+ const original=remote.teeOrders?.[id];
+ if(!original)throw Error("Order not found.");
+ const result=await api.runTransaction(dest,progress=>{
+  const o=teeRecord(id,{...original,progress});
+  if(patch.expectedUpdatedAt!==(o.updatedAt||o.createdAt)||o.status!==patch.expectedStatus)return;
+  const history=Object.values(o.history);
+  const updatedAt=Math.max(Date.now(),patch.expectedUpdatedAt+1);
+  if(o.status!==patch.status){
+   if(["Delivered","Cancelled"].includes(o.status))return;
+   history.push({status:patch.status,at:updatedAt});
+  }
+  const {status,payment,paymentRef,carrier,trackingNumber,trackingUrl}=patch;
+  return {status,payment,paymentRef,carrier,trackingNumber,trackingUrl,history,updatedAt};
+ },{applyLocally:false});
+ if(!result.committed)throw Error("Order changed. Reopen it and try again.");
+}
 export async function signOut(){if(demo)setDemoUser(null);else await api.signOut(auth)}
 const call=async(name,data)=>{
  requirePrivateStore();
@@ -245,7 +309,7 @@ const totals=quote(d.products,cart,d.commerce,customer.coupon);
 if(customer.expectedTotal!=null&&customer.expectedTotal!==totals.total)throw Error("Price changed. Check your bag again.");
 const order={id:getId(),uid:currentUser.uid,customer:{...customer,email:currentUser.email},items,...totals,status:"Placed",payment:"Pending",createdAt:Date.now(),history:[{status:"Placed",at:Date.now()}],emailStatus:"Not sent",requestId};d.orders[order.id]=order;audit(d,"Order placed",order.id);saveDemo(d);return order}
 export async function saveProduct(product){product={...product,...productExtras(product)};if(!adminSurface||(demo&&currentUser?.role!=="admin"))throw Error("Administrator access required.");if(!demo)return call("saveProduct",{product});const d=readDemo();const old=d.products[product.id];if(old&&old.updatedAt!==product.expectedUpdatedAt)throw Error("Product or inventory changed. Reopen the editor before saving.");if(!old&&product.expectedUpdatedAt!==null)throw Error("Product no longer exists.");const clean={...product,updatedAt:Math.max(Date.now(),(old?.updatedAt||0)+1),sizeGuide:cleanGuide(product.sizeGuide,product.sizes,product.category)};delete clean.expectedUpdatedAt;d.products[product.id]=clean;audit(d,"Product saved",product.id);saveDemo(d)}
-export async function changeOrder(id,patch){if(!adminSurface||(demo&&currentUser?.role!=="admin"))throw Error("Administrator access required.");if(!demo)return call("updateOrder",{id,patch});if(!STATUS.includes(patch.status)||!["Pending","Paid","Refunded"].includes(patch.payment))throw Error("Invalid order update.");const d=readDemo(),o=d.orders[id];if(!o)throw Error("Order not found");if(patch.expectedStatus&&patch.expectedStatus!==o.status)throw Error("Order changed. Please reopen it.");if(patch.expectedUpdatedAt!==undefined&&patch.expectedUpdatedAt!==(o.updatedAt||o.createdAt||0))throw Error("Order details changed. Please reopen it.");if(patch.status&&patch.status!==o.status){if(o.status==="Cancelled"||o.status==="Delivered")throw Error("Completed orders cannot be reopened.");if(patch.status==="Cancelled"){for(const item of o.items){const p=d.products[item.productId];if(p){p.stock[item.size]=(p.stock[item.size]||0)+item.qty;p.updatedAt=Math.max(Date.now(),(p.updatedAt||0)+1)}}}o.history.push({status:patch.status,at:Date.now()})}Object.assign(o,{updatedAt:Math.max(Date.now(),(o.updatedAt||o.createdAt||0)+1),status:patch.status,payment:patch.payment,paymentRef:String(patch.paymentRef||"").slice(0,120),carrier:String(patch.carrier||"").slice(0,100),trackingNumber:String(patch.trackingNumber||"").slice(0,120),trackingUrl:trackingLink(patch.trackingUrl)});audit(d,"Order updated",id);saveDemo(d)}
+export async function changeOrder(id,patch){if(!adminSurface||(demo&&currentUser?.role!=="admin"))throw Error("Administrator access required.");if(!demo&&id.startsWith("TEE-"))return updateTee(id,patch);if(!demo)return call("updateOrder",{id,patch});if(!STATUS.includes(patch.status)||!["Pending","Paid","Refunded"].includes(patch.payment))throw Error("Invalid order update.");const d=readDemo(),o=d.orders[id];if(!o)throw Error("Order not found");if(patch.expectedStatus&&patch.expectedStatus!==o.status)throw Error("Order changed. Please reopen it.");if(patch.expectedUpdatedAt!==undefined&&patch.expectedUpdatedAt!==(o.updatedAt||o.createdAt||0))throw Error("Order details changed. Please reopen it.");if(patch.status&&patch.status!==o.status){if(o.status==="Cancelled"||o.status==="Delivered")throw Error("Completed orders cannot be reopened.");if(patch.status==="Cancelled"){for(const item of o.items){const p=d.products[item.productId];if(p){p.stock[item.size]=(p.stock[item.size]||0)+item.qty;p.updatedAt=Math.max(Date.now(),(p.updatedAt||0)+1)}}}o.history.push({status:patch.status,at:Date.now()})}Object.assign(o,{updatedAt:Math.max(Date.now(),(o.updatedAt||o.createdAt||0)+1),status:patch.status,payment:patch.payment,paymentRef:String(patch.paymentRef||"").slice(0,120),carrier:String(patch.carrier||"").slice(0,100),trackingNumber:String(patch.trackingNumber||"").slice(0,120),trackingUrl:trackingLink(patch.trackingUrl)});audit(d,"Order updated",id);saveDemo(d)}
 export async function publishContent(content,expected){if(!adminSurface||(demo&&currentUser?.role!=="admin"))throw Error("Administrator access required.");if(!demo)return call("publishContent",{content,expected});const d=readDemo();if(d.published.revision!==expected)throw Error("Published content changed. Reload the revision before publishing.");d.published={...validateContent(content,{allowData:true}),revision:expected+1};d.revisions??={};d.revisions[expected+1]=d.published;audit(d,"Website published","Revision "+(expected+1));saveDemo(d);return d.published}
 export async function uploadMedia(file,alt){if(!adminSurface||(demo&&currentUser?.role!=="admin"))throw Error("Administrator access required.");if(!file||!/^image\/(jpeg|png|gif|webp)$/.test(file.type)||!file.size||file.size>8*1024*1024)throw Error("Choose a JPG, PNG, GIF or WebP up to 8 MB.");if(demo){if(file.size>500*1024)throw Error("Demo uploads are limited to 500 KB of browser storage. Connect Cloudinary for full uploads.");const url=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});const d=readDemo();const asset={id:crypto.randomUUID(),url,alt,createdAt:Date.now()};d.media[asset.id]=asset;saveDemo(d);return asset}
 if(cfg.cloudinary?.uploadPath){

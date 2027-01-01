@@ -1,7 +1,9 @@
 import * as T from "./tee-three.js";
 // Keep one editor while the store redraws after a catalogue or navigation update.
-let editor;
-export function mountTeeLab(host) {
+import { teeSizes } from "./tee-options.js";
+import { money } from "./ui.js";
+let editor, configure;
+export function mountTeeLab(host, options, onOrder) {
   if (!editor) {
     const element = document.createElement("div");
     const root = element.attachShadow({ mode: "open" });
@@ -220,7 +222,7 @@ output {
   color: #66695e;
   font-size: 13px;
 }
-#save {
+#order {
   width: 100%;
   background: #101010;
   color: #fff;
@@ -229,7 +231,7 @@ output {
   justify-content: space-between;
   padding: 0 20px;
 }
-#save span {
+#order span {
   font-size: 22px;
 }
 @media (max-width: 900px) {
@@ -334,23 +336,44 @@ output {
     min-width: 0;
   }
 }
+
+.palette{flex-wrap:wrap}
+section{align-self:start;position:sticky;top:72px;height:clamp(540px,78svh,770px);min-height:0}
+.pairs{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.pairs label{display:grid;gap:6px;min-width:0;font-weight:bold}
+select,input[type=number]{width:100%;min-width:0;border:1px solid #deded8;background:white;padding:10px;font-size:16px;color:#101010}
+#order:disabled{background:#e7e9df;color:#555;cursor:default}
+#upload-error{color:#8a401f}
+#stage.moving{touch-action:none;cursor:move}
+#stage.moving:active{cursor:move}
+#move[aria-pressed=true]{background:#101010;color:white}
+#move{min-height:36px;padding-inline:12px}
+#ink{width:44px;height:38px;border:1px solid #deded8;background:white}
+#word{flex:1;min-width:0}
+@media(max-width:740px){section{height:clamp(272px,min(106vw,45svh),480px);top:64px}.tools{gap:4px}.tools button{min-height:36px;width:36px}.tools span{display:none}.brand small{display:none}.title{font-size:25px}}
+@media(max-height:560px){section{position:relative;top:0}}
 </style><div class="layout"><section><div class=ring></div><div id=stage tabindex=0 role=group aria-label="3D T-shirt. Drag or use arrow keys to turn."></div>
 <div class=brand><small>ZOO / CUSTOM T-SHIRTS</small><h2 class="title">TEE <span>LAB</span></h2></div><small class=badge id=status>Live 3D</small>
-<div class=tools><button id=spin aria-label="Auto rotate" aria-pressed=false>⟳</button><span id=hint>Drag to rotate</span><button id=minus aria-label="Zoom out">−</button><button id=plus aria-label="Zoom in">+</button><button id=reset aria-label="Reset view">⤾</button></div></section>
-<aside><div class=row><h3>Design your tee</h3><small>OVERSIZED</small></div><hr>
+<div class=tools><button id=spin aria-label="Auto rotate" aria-pressed=false>⟳</button><span id=hint>Drag to turn</span><button id=move style="width:auto;border-radius:4px;font-size:13px" aria-pressed=false>Move print</button><button id=minus aria-label="Zoom out">−</button><button id=plus aria-label="Zoom in">+</button><button id=reset aria-label="Reset view">⤾</button></div></section>
+<aside><div class=row><h3>Design your tee</h3><strong id=price></strong></div><hr>
 <div class=row><b>T-shirt colour</b><output id=name></output></div><div class=palette></div>
+<div class=pairs><label>Fit<select id=fit></select></label><label>Fabric<select id=fabric></select></label>
+<label>Size<select id=variant></select></label><label>Quantity<input id=qty type=number value=1 min=1 max=20 required></label></div><hr>
 <b>Print side</b><div class=tabs><button id=front>Front</button><button id=back>Back</button></div><hr>
 <div class=row><b>Artwork</b><button id=clear style="min-height:28px;background:none;border:0;color:#101010;text-decoration:underline;text-underline-offset:4px">Clear</button></div>
-<div role="alert" id="upload-error"></div><input id=word aria-label="Custom text" type=text maxlength=24 placeholder="Enter your text">
+<div role="alert" id="upload-error"></div><div class=row><input id=ink type=color value="#141414" aria-label="Text colour"><input id=word aria-label="Custom text" type=text maxlength=24 placeholder="Enter your text"></div>
 <div class=tabs style="margin-top:0"><button id=graphic>✦ &nbsp; ZOO print</button><label class=upload>↑ &nbsp; Upload<input type=file accept="image/png,image/jpeg,image/webp" id=file aria-label="Upload artwork"></label></div>
-<div class=row style="margin-top:21px"><label for=size>Print size</label><output id=percent></output></div><input id=size type=range min=35 max=125>
-<button id=save>Save preview <span>↓</span></button></aside></div>`;
-    setup(root);
+<div class=tabs><button id=photo>Photo</button><button id=text>Text</button><button id=remove>Remove</button></div>
+<div class=row><label for=size>Layer size</label><output id=percent></output></div><input id=size type=range min=10 max=125>
+<div class=pairs><label>Left / right<input id=x type=range min=0 max=100></label><label>Up / down<input id=y type=range min=0 max=100></label></div>
+<output id=fee style="display:block;margin-bottom:10px"></output><button id=order>Order this tee</button></aside></div>`;
+    configure = setup(root, options, onOrder);
     editor = element;
   }
   host.replaceChildren(editor);
+  configure(options);
 }
-function setup(root) {
+function setup(root, options, onOrder) {
   const $ = (id) => root.getElementById(id),
     stage = $("stage"),
     scene = new T.Scene(),
@@ -358,14 +381,7 @@ function setup(root) {
     shirt = new T.Group();
   scene.add(shirt);
   camera.position.z = 8;
-  const palette = [
-    ["Chalk", "#eceae5"],
-    ["Carbon", "#282831"],
-    ["Iris", "#9b83ee"],
-    ["Sage", "#a8b88c"],
-    ["Cobalt", "#344bd7"],
-    ["Cherry", "#ba2942"],
-  ];
+  let palette = options.colors;
   let color = 0,
     side = 0,
     angle = -0.29,
@@ -405,7 +421,17 @@ function setup(root) {
     map.anisotropy = 4;
     const mat = cloth();
     mat.map = map;
-    return { canvas, mat, text: i ? "" : "ZOO", graphic: !i, size: 94, img: null };
+    return {
+      canvas,
+      mat,
+      text: i ? "" : "ZOO",
+      graphic: !i,
+      img: null,
+      layer: "text",
+      ink: null,
+      photo: { x: 50, y: 43, size: 85 },
+      type: { x: 50, y: i ? 50 : 22, size: 85 },
+    };
   });
   function surface(fn, mat, n = 84, m = 64, reverse = false) {
     const p = [],
@@ -429,7 +455,10 @@ function setup(root) {
     geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
     geo.setIndex(idx);
     geo.computeVertexNormals();
-    shirt.add(new T.Mesh(geo, mat));
+    const mesh = new T.Mesh(geo, mat);
+    shirt.add(mesh);
+    const d = designs.find((d) => d.mat === mat);
+    if (d) d.mesh = mesh;
   }
   function line(fn, r, mat = seam) {
     const points = Array.from({ length: 81 }, (_, i) => new T.Vector3(...fn(i / 80)));
@@ -531,17 +560,37 @@ function setup(root) {
     l.position.set(x, y, z);
     scene.add(l);
   }
-  function draw(d) {
-    const ctx = d.canvas.getContext("2d"),
-      ink = [0, 2, 3].includes(color) ? "#121119" : "#fff",
+  function contrast(hex) {
+    const [r, g, b] = hex
+      .slice(1)
+      .match(/../g)
+      .map((x) => parseInt(x, 16));
+    return r * 0.299 + g * 0.587 + b * 0.114 > 145 ? "#121119" : "#ffffff";
+  }
+  function position(ctx, l, w, h) {
+    const k = l.size / 100;
+    w *= k;
+    h *= k / 1.5;
+    const dx = (814 - w) / 2,
+      dy = (800 - h) / 2;
+    l.box = { x: 512 + ((l.x - 50) * dx) / 50, y: 540 + ((l.y - 50) * dy) / 50, dx, dy };
+    ctx.translate(l.box.x, l.box.y);
+    ctx.scale(k, k / 1.5);
+  }
+  function draw(d, print = null) {
+    const ctx = (print || d.canvas).getContext("2d"),
+      ink = contrast(palette[color][1]),
       accent = color === 0 ? "#6938ff" : "#ceff68";
-    ctx.fillStyle = palette[color][1];
-    ctx.fillRect(0, 0, 1024, 1024);
+    if (print) ctx.scale(1, 1.5);
+    else {
+      ctx.fillStyle = palette[color][1];
+      ctx.fillRect(0, 0, 1024, 1024);
+    }
     ctx.save();
-    ctx.translate(512, 414);
-    ctx.scale(d.size / 100, d.size / 150);
+
     if (d.img) {
       const ratio = 550 / Math.max(d.img.width, d.img.height);
+      position(ctx, d.photo, d.img.width * ratio, d.img.height * ratio);
       ctx.drawImage(
         d.img,
         (-d.img.width * ratio) / 2,
@@ -553,8 +602,8 @@ function setup(root) {
       ctx.textAlign = "center";
       ctx.fillStyle = ink;
       if (d.graphic) {
+        position(ctx, d.photo, 530, 460);
         ctx.save();
-        ctx.translate(0, 106);
         ctx.rotate(-0.35);
         ctx.lineWidth = 12;
         for (let i = 0; i < 10; i++) {
@@ -575,21 +624,27 @@ function setup(root) {
         ctx.fill();
         ctx.fillStyle = ink;
         ctx.font = "bold 24px monospace";
-        ctx.fillText("FUTURE  /  FORM     01", 0, 323);
+        ctx.fillText("FUTURE  /  FORM     01", 0, 215);
       }
-      ctx.font = "italic 1000 206px Arial";
-      ctx.scale(1, 0.94);
-      ctx.fillText(d.text, 0, d.graphic ? -95 : 60, 585);
     }
     ctx.restore();
+    ctx.save();
+    ctx.font = "italic 900 155px Arial";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = d.ink || ink;
+    position(ctx, d.type, Math.min(580, ctx.measureText(d.text).width) + 40, 200);
+    ctx.fillText(d.text, 0, 0, 580);
+    ctx.restore();
+    if (print) return;
     d.mat.map.needsUpdate = true;
     dirty = true;
   }
   function update() {
     const d = designs[side];
     $("word").value = d.text;
-    $("size").value = d.size;
-    $("percent").value = d.size + "%";
+    syncLayer();
+    pricing();
     $("name").value = palette[color][0];
     [$("front"), $("back")].forEach((b, i) => b.setAttribute("aria-pressed", side === i));
     root
@@ -597,18 +652,21 @@ function setup(root) {
       .forEach((b, i) => b.setAttribute("aria-pressed", color === i));
     trim.color.set(palette[color][1]);
     seam.color.copy(trim.color).multiplyScalar(0.73);
-    designs.forEach(draw);
+    designs.forEach((design) => draw(design));
   }
-  palette.forEach(([name, c], i) => {
-    const b = document.createElement("button");
-    b.style.setProperty("--c", c);
-    b.setAttribute("aria-label", name);
-    b.onclick = () => {
-      color = i;
-      update();
-    };
-    root.querySelector(".palette").append(b);
-  });
+  function swatches() {
+    root.querySelector(".palette").replaceChildren();
+    palette.forEach(([name, c], i) => {
+      const b = document.createElement("button");
+      b.style.setProperty("--c", c);
+      b.setAttribute("aria-label", name);
+      b.onclick = () => {
+        color = i;
+        update();
+      };
+      root.querySelector(".palette").append(b);
+    });
+  }
   if (!renderer) {
     for (const id of ["spin", "plus", "minus", "reset"]) $(id).style.display = "none";
     stage.style.pointerEvents = "none";
@@ -642,24 +700,59 @@ function setup(root) {
       zoom = T.MathUtils.clamp(zoom + i * 0.15, 0.7, 1.6);
       dirty = true;
     };
-  $("word").oninput = (e) => {
+  const layer = (d) => (d.layer === "text" ? d.type : d.photo);
+  function syncLayer() {
+    const d = designs[side],
+      l = layer(d);
+    for (const k of ["x", "y", "size"]) $(k).value = l[k];
+    $("percent").value = l.size + "%";
+    $("ink").value = d.ink || contrast(palette[color][1]);
+    for (const k of ["photo", "text"]) $(k).setAttribute("aria-pressed", d.layer === k);
+  }
+  for (const k of ["photo", "text"])
+    $(k).onclick = () => {
+      designs[side].layer = k;
+      syncLayer();
+    };
+  for (const k of ["x", "y", "size"])
+    $(k).oninput = () => {
+      const d = designs[side];
+      layer(d)[k] = +$(k).value;
+      draw(d);
+      syncLayer();
+    };
+  $("word").oninput = () => {
     const d = designs[side];
-    d.img = null;
-    d.text = e.target.value;
+    d.text = $("word").value;
+    d.layer = "text";
+    syncLayer();
+    draw(d);
+  };
+  $("ink").oninput = () => {
+    const d = designs[side];
+    d.ink = $("ink").value;
+    d.layer = "text";
+    syncLayer();
     draw(d);
   };
   $("graphic").onclick = () => {
-    Object.assign(designs[side], { graphic: true, text: "ZOO", img: null });
+    Object.assign(designs[side], { graphic: true, img: null, layer: "photo" });
+    update();
+  };
+  $("remove").onclick = () => {
+    const d = designs[side];
+    if (d.layer === "text") d.text = "";
+    else {
+      d.img = null;
+      d.graphic = false;
+    }
     update();
   };
   $("clear").onclick = () => {
     Object.assign(designs[side], { graphic: false, text: "", img: null });
     update();
   };
-  $("size").oninput = (e) => {
-    designs[side].size = +e.target.value;
-    update();
-  };
+  let pendingUpload = false;
   $("file").onchange = async (e) => {
     const file = e.target.files[0],
       d = designs[side];
@@ -672,24 +765,64 @@ function setup(root) {
       return;
     }
     const img = new Image();
+    pendingUpload = true;
+    $("file").disabled = true;
     img.src = URL.createObjectURL(file);
     try {
       await img.decode();
-      Object.assign(d, { text: "", img, graphic: false });
+      error.textContent = "";
+      Object.assign(d, { layer: "photo", img, graphic: false });
       update();
     } catch {
       error.textContent = "Unable to open this image. Try another file.";
     } finally {
       URL.revokeObjectURL(img.src);
+      pendingUpload = false;
+      $("file").disabled = false;
     }
   };
-  let start;
+  let start,
+    moving = false;
+  const ray = new T.Raycaster();
+  function point(e) {
+    const rect = stage.getBoundingClientRect();
+    ray.setFromCamera(
+      {
+        x: (2 * (e.clientX - rect.left)) / rect.width - 1,
+        y: 1 - (2 * (e.clientY - rect.top)) / rect.height,
+      },
+      camera,
+    );
+    const uv = ray.intersectObject(designs[side].mesh, false)[0]?.uv;
+    return uv && [uv.x * 1024, (1 - uv.y) * 1024];
+  }
+  $("move").onclick = () => {
+    moving = !moving;
+    turn(side);
+    stage.classList.toggle("moving", moving);
+    $("move").setAttribute("aria-pressed", moving);
+    $("move").textContent = moving ? "Rotate tee" : "Move print";
+    $("hint").textContent = moving ? "Drag on tee" : "Drag to turn";
+  };
+  if (!renderer) $("move").style.display = "none";
   stage.onpointerdown = (e) => {
     stop();
-    start = [e.clientX, angle];
+    start = moving ? point(e) : [e.clientX, angle];
     stage.setPointerCapture(e.pointerId);
   };
   stage.onpointermove = (e) => {
+    if (moving && start) {
+      const pos = point(e),
+        d = designs[side],
+        l = layer(d);
+      if (!pos || !l.box) return;
+      l.x = T.MathUtils.clamp(l.x + ((pos[0] - start[0]) * 50) / l.box.dx, 0, 100);
+      l.y = T.MathUtils.clamp(l.y + ((pos[1] - start[1]) * 50) / l.box.dy, 0, 100);
+      start = pos;
+      draw(d);
+      syncLayer();
+      return;
+    }
     if (start) target = start[1] + (e.clientX - start[0]) * 0.014;
   };
   stage.onlostpointercapture = () => (start = null);
@@ -711,7 +844,6 @@ function setup(root) {
   }
   new ResizeObserver(resize).observe(stage);
   resize();
-  update();
   let last = performance.now(),
     visible = false;
   function frame() {
@@ -732,6 +864,7 @@ function setup(root) {
     if (dirty) {
       const narrow = stage.clientWidth < 600 || innerWidth <= 740;
       shirt.scale.setScalar(zoom * Math.min(narrow ? 0.81 : 0.925, camera.aspect * 1.12));
+      shirt.scale.x *= fitWidth();
       shirt.rotation.y = angle;
       shirt.position.y = narrow ? -0.055 : -0.015;
       if (renderer) renderer.render(scene, camera);
@@ -754,18 +887,136 @@ function setup(root) {
     }
   });
   visibility.observe(stage);
-  $("save").onclick = () => {
-    const link = document.createElement("a");
-    link.download = "ZOO-tee-" + (side ? "back" : "front") + ".png";
-    const pic = document.createElement("canvas"),
-      src = stage.querySelector("canvas");
-    pic.width = src.width;
-    pic.height = src.height;
+  function fitWidth() {
+    return (
+      new Map([
+        ["regular", 0.91],
+        ["slim", 0.83],
+        ["relaxed", 0.96],
+        ["boxy", 1.04],
+      ]).get($("fit").value.toLowerCase()) || 1
+    );
+  }
+  function choices(id, values) {
+    const old = $(id).value;
+    $(id).replaceChildren(...values.map((v) => new Option(v, v)));
+    if (values.includes(old)) $(id).value = old;
+  }
+  function pricing() {
+    const fitIndex = $("fit").selectedIndex,
+      fabricIndex = $("fabric").selectedIndex;
+    const price = options.prices?.[fitIndex]?.[fabricIndex] || 0,
+      qty = +$("qty").value;
+    $("price").textContent = price ? money(price) + " each" : "";
+    $("fee").textContent = price
+      ? options.shipping
+        ? money(options.shipping) + " delivery included in total"
+        : "Free delivery"
+      : "";
+    $("order").disabled = !options.enabled || !price || !$("qty").validity.valid;
+    $("order").textContent = !options.enabled
+      ? "Orders paused"
+      : !price
+        ? "Combination unavailable"
+        : !$("qty").validity.valid
+          ? "Choose 1–20 tees"
+          : "Order this tee · " + money(qty * price + options.shipping);
+    dirty = true;
+    return {
+      price,
+      qty,
+      shipping: options.shipping,
+      revision: options.revision,
+      fitIndex: String(fitIndex),
+      fabricIndex: String(fabricIndex),
+      colorIndex: String(color),
+      color: palette[color][0],
+      hex: palette[color][1],
+      fit: $("fit").value,
+      fabric: $("fabric").value,
+      size: $("variant").value,
+    };
+  }
+  for (const id of ["fit", "fabric", "qty"]) $(id).oninput = pricing;
+  function snapshot(i) {
+    const pic = document.createElement("canvas");
+    pic.width = pic.height = 850;
     const ctx = pic.getContext("2d");
     ctx.fillStyle = "#e7e9df";
-    ctx.fillRect(0, 0, pic.width, pic.height);
-    ctx.drawImage(src, 0, 0);
-    link.href = pic.toDataURL();
-    link.click();
+    ctx.fillRect(0, 0, 850, 850);
+    if (!renderer) ctx.drawImage(designs[i].canvas, 125, 0, 600, 850);
+    else {
+      const oldSize = renderer.getSize(new T.Vector2()),
+        oldRatio = renderer.getPixelRatio(),
+        oldScale = shirt.scale.clone(),
+        oldAngle = shirt.rotation.y,
+        aspect = camera.aspect;
+      try {
+        renderer.setPixelRatio(1);
+        renderer.setSize(850, 850, false);
+        camera.aspect = 1;
+        camera.updateProjectionMatrix();
+        shirt.scale.set(fitWidth(), 1, 1);
+        shirt.rotation.y = i * PI;
+        renderer.render(scene, camera);
+        ctx.drawImage(renderer.domElement, 0, 0);
+      } finally {
+        renderer.setPixelRatio(oldRatio);
+        renderer.setSize(oldSize.x, oldSize.y);
+        camera.aspect = aspect;
+        camera.updateProjectionMatrix();
+        shirt.scale.copy(oldScale);
+        shirt.rotation.y = oldAngle;
+        dirty = true;
+      }
+    }
+    return pic.toDataURL("image/jpeg", 0.88);
+  }
+  function artwork(d) {
+    const sheet = document.createElement("canvas");
+    sheet.width = 1024;
+    sheet.height = 1536;
+    draw(d, sheet);
+    for (const quality of [0.96, 0.86, 0.72]) {
+      const url = sheet.toDataURL("image/webp", quality);
+      if (url.length <= 550000) return url;
+    }
+    throw Error("Artwork is too large. Reduce its size or use a smaller photo.");
+  }
+  $("order").onclick = () => {
+    if (pendingUpload) {
+      $("upload-error").textContent = "Wait for your photo to load.";
+      return;
+    }
+    stop();
+    if (!designs.some((d) => d.img || d.graphic || d.text.trim())) {
+      $("upload-error").textContent = "Add artwork or text before ordering.";
+      return;
+    }
+    $("upload-error").textContent = "";
+    try {
+      const order = { ...pricing(), front: snapshot(0), back: snapshot(1) };
+      for (const [i, d] of designs.entries()) {
+        if (d.img || d.graphic || d.text.trim()) order[i ? "backPrint" : "frontPrint"] = artwork(d);
+      }
+      onOrder(order);
+    } catch (e) {
+      $("upload-error").textContent = e.message;
+    }
+  };
+  choices("variant", teeSizes);
+  $("variant").value = "M";
+  return (next) => {
+    const previous = palette[color][0];
+    options = next;
+    palette = options.colors;
+    color = Math.max(
+      0,
+      palette.findIndex((c) => c[0] === previous),
+    );
+    choices("fit", options.fits);
+    choices("fabric", options.fabrics);
+    swatches();
+    update();
   };
 }
