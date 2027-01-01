@@ -30,12 +30,14 @@ jobs:
         run: npm ci --prefix source
       - name: Build Firebase browser SDK
         run: npm --prefix source exec -- esbuild source/firebase-web.js --bundle --minify --platform=browser --format=esm --target=es2022 --outfile=source/web/firebase-web.js
+      - name: Prepare GitHub Pages files
+        run: node source/scripts/build-pages.mjs
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Upload storefront
         uses: actions/upload-pages-artifact@v3
         with:
-          path: source/web
+          path: source/dist/pages
 
   deploy:
     environment:
