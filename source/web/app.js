@@ -301,13 +301,37 @@ function comboPage(){
  ${grid(products())}</main>`;
 }
 let fitSelection={};
+let teeObserver;
+function setupTeeLab(){
+ teeObserver?.disconnect();
+ const host=$("#tee-lab");
+ if(!host)return;
+ async function load(){
+  try{
+   const {mountTeeLab}=await import("./tee-lab.js");
+   if(host.isConnected)mountTeeLab(host);
+  }catch{
+   host.innerHTML='<button class="btn" type="button">Retry Tee Lab</button>';
+   host.querySelector("button").onclick=load;
+  }
+ }
+ if(!window.IntersectionObserver)return load();
+ teeObserver=new IntersectionObserver(([entry],observer)=>{
+  if(entry.isIntersecting){observer.disconnect();load()}
+ },{rootMargin:"400px"});
+ teeObserver.observe(host);
+}
 function home(){const c=content();const cats=c.categoryCards.filter(x=>x.visible);const blocks={
 fits:fitSection(c.fitGallery,products(),fitSelection),
 ticker:announcementStrip(c.ticker),
 categories:cats.length?`<section id="categories"><div id="category-flow"><div class="cf-loading">${cats.map(x=>btn(esc(x.label),"category","btn accent",`data-cat="${esc(x.category)}"`)).join("")}</div></div></section>`:"",
 featured:railGarments(products(),state.commerce,c.featuredLimit).length?`<section id="new-collection" class="section" style="padding-top:24px"><div class="section-heading"><div><div class="eyebrow">${esc(c.featuredEyebrow)}</div><h2>${esc(c.featuredTitle)}</h2></div>${btn(esc(c.featuredButton),"category","text-link",'data-cat="All"')}</div><div class="zoo-rail" id="collection-rail"><div class="rail-placeholder" aria-label="Loading collection"></div></div></section>`:"",
 promo:`${lookbookProducts(products(),state.commerce?.lookbook).length?'<section id="lookbook" class="zoo-lookbook" aria-label="ZOO Clothing lookbook"></section>':""}<section class="promo"><div class="promo-copy"><div class="eyebrow">${esc(c.promoEyebrow)}</div><h2>${esc(c.promoTitle).replaceAll("\n","<br>")}</h2><p>${esc(c.promoText)}</p>${btn(esc(c.promoButton),"category","btn accent",`data-cat="${esc(c.promoTarget)}"`)}</div>${photo({image:c.promoImage,name:"Collection editorial"})}</section>`};
-return `<main id="main"><section class="hero">${heroImg(c)}<div class="hero-copy"><div class="eyebrow">${esc(c.heroEyebrow)}${D.isDemo()||state.catalogPreview?" · SAMPLE":""}</div><h1>${esc(c.heroTitle).split("|").map((v,i)=>i?"<em>"+v+"</em>":v).join("<br>")}</h1><p>${esc(c.heroSub)}</p>${btn(esc(c.heroButton),"category","btn accent",`data-cat="${esc(c.heroTarget)}"`)}</div></section>${c.sections.filter(s=>c.enabled[s]!==false).map(s=>blocks[s]||"").join("")}${state.commerce?.combo?.enabled?`<section class="section home-fits">${comboBanner(state.commerce.combo)}</section>`:""}${drops()}</main>`}
+const lab='<section id="tee-lab" aria-label="Tee Lab – custom T-shirts"><div class="tee-placeholder">Tee Lab</div></section>';
+if(c.enabled.promo!==false)blocks.promo=lab+blocks.promo;
+else if(c.enabled.featured!==false)blocks.featured+=lab;
+else blocks.lab=lab;
+return `<main id="main"><section class="hero">${heroImg(c)}<div class="hero-copy"><div class="eyebrow">${esc(c.heroEyebrow)}${D.isDemo()||state.catalogPreview?" · SAMPLE":""}</div><h1>${esc(c.heroTitle).split("|").map((v,i)=>i?"<em>"+v+"</em>":v).join("<br>")}</h1><p>${esc(c.heroSub)}</p>${btn(esc(c.heroButton),"category","btn accent",`data-cat="${esc(c.heroTarget)}"`)}</div></section>${c.sections.filter(s=>c.enabled[s]!==false).map(s=>blocks[s]||"").join("")}${blocks.lab||""}${state.commerce?.combo?.enabled?`<section class="section home-fits">${comboBanner(state.commerce.combo)}</section>`:""}${drops()}</main>`}
 const scopedProducts=()=>products().filter(p=>filter==="All"||p.category===filter);
 const collection=(selection=facets)=>matchingProducts(scopedProducts(),selection,search,sort,state.commerce);
 function shop(){
@@ -318,6 +342,7 @@ function shop(){
  <span id="result-count" role="status" aria-live="polite">${countLabel(list.length)}</span></div>
  ${comboBanner(state.commerce?.combo)}
  ${toolbar(["All",...D.CATEGORIES],filter,c.navItems,search,sort,facets)}
+ ${filter==="T-shirts"?'<a class="btn accent tee-shortcut" href="#tee-lab">Customise a T-shirt in Tee Lab ↗</a>':""}
  <div id="collection-grid">${grid(list)}</div></section></main>`;
 }
 function wishlistPage(){
@@ -528,10 +553,10 @@ function setupLookbook(){
 }
 // The rail and carousel above this anchor mount asynchronously. Follow their
 // initial resize only until the shopper interacts with the document.
-function enterFitSection(){
- const target=$("#shop-by-fit");
+function enterHomeSection(section){
+ const target=$("#"+section);
  if(!target)return;
- const align=()=>{if(target.isConnected&&nav()==="shop-by-fit")target.scrollIntoView({block:"start",behavior:"instant"})};
+ const align=()=>{if(target.isConnected&&nav()===section)target.scrollIntoView({block:"start",behavior:"instant"})};
  requestAnimationFrame(align);
  if(!window.ResizeObserver)return;
  const controller=new AbortController();
@@ -567,9 +592,9 @@ function render(){const page=nav();if(placingOrder&&checkingOut()&&$("#checkout-
    else deliveryForm.querySelector(".pin-box p").textContent="";
   }
  }
- setupCarousel();setupRail();setupLookbook();setupCheckout();renderOverlay();
+ setupCarousel();setupRail();setupTeeLab();setupLookbook();setupCheckout();renderOverlay();
  if($("#main > .hero"))stopMotion=observeHomepage($("#main"));
- if(page==="shop-by-fit"&&previousPage!==page)enterFitSection();
+ if((page==="shop-by-fit"||page==="tee-lab")&&previousPage!==page)enterHomeSection(page);
  if(page==="categories"&&previousPage!==page)requestAnimationFrame(()=>$("#categories")?.scrollIntoView({behavior:"instant"}));
  if(page==="new-collection"&&previousPage!==page)requestAnimationFrame(()=>$("#new-collection")?.scrollIntoView({behavior:"instant"}));
  if(page==="lookbook"&&previousPage!==page&&$("#lookbook"))requestAnimationFrame(()=>$("#lookbook")?.scrollIntoView({block:"center",behavior:"instant"}));
