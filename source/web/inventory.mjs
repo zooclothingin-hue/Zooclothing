@@ -26,3 +26,23 @@ export function reserveStock(products, cart, now = Date.now()) {
   }
   return items;
 }
+
+// A cancelled order must restore every original variant or none of them.
+export function restoreStock(products, items, now = Date.now()) {
+  const updates = new Map();
+  for (const {productId, size, qty} of items) {
+    const p = products?.[productId];
+    if (!p?.sizes?.includes(size) || !Number.isSafeInteger(p.stock?.[size]) ||
+        p.stock[size] < 0 || !Number.isSafeInteger(qty) || qty <= 0)
+      throw Error("Restore the original product and size before cancelling this order.");
+    const stock = updates.get(p) || {...p.stock};
+    stock[size] += qty;
+    if (stock[size] > 100000) throw Error("Check the stock limit before cancelling this order.");
+    updates.set(p, stock);
+  }
+  for (const [p, stock] of updates) {
+    p.stock = stock;
+    p.updatedAt = Math.max(now, (p.updatedAt || 0) + 1);
+  }
+  return [...updates.keys()];
+}

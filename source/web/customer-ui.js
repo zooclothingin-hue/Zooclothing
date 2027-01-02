@@ -67,7 +67,7 @@ export function addressPage(book,editing,demo){
  ${editing?`<form class="form-card" id="address-form"><h2>${editing==="new"?"Add address":"Edit address"}</h2>
  ${field("Label","label",a.label,"text",true,'placeholder="Home or work" maxlength="40"')}
  ${field("Full name","name",a.name,"text",true,'autocomplete="name" maxlength="100"')}
- ${field("Phone","phone",a.phone,"tel",true,'autocomplete="tel" pattern="[0-9+ ()\\-]{7,20}" maxlength="20"')}
+ ${field("Phone","phone",a.phone,"tel",true,'autocomplete="tel" pattern="[0-9+ \\(\\)\\-]{7,20}" maxlength="20"')}
  ${textarea("Delivery address","address",a.address).replace("<textarea ",'<textarea required maxlength="400" autocomplete="street-address" ')}
  ${field("PIN code","pin",a.pin,"text",true,'inputmode="numeric" autocomplete="postal-code" maxlength="6" pattern="[1-9][0-9]{5}"')}
  <label><input type="checkbox" name="preferred" ${a.preferred||!list.length?"checked disabled":""}> Use as default</label>

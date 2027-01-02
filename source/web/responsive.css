@@ -43,3 +43,8 @@ html{scroll-padding-top:90px}
  .overlay-back{padding-block:6px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}}
+.connection-notice:not([hidden]){
+ position:fixed;z-index:10000;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+ width:max-content;max-width:94vw;padding:10px 16px;border-radius:8px;background:#23251b;
+ color:white;font-size:14px;text-align:center;pointer-events:none;box-shadow:0 3px 18px #0003;
+}

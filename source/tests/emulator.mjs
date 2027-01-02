@@ -124,7 +124,9 @@ try{
  assert.equal((await fn.placeOrder.run(orderRequest)).id,order.id);
  assert.equal((await (await read("store/catalog/"+productId)).json()).stock.M,1);
  assert.equal((await (await read("store/customerOrders/"+uid+"/"+order.id,cust)).json()).status,"Placed");
- await fn.updateOrder.run({auth:adminAuth,data:{id:order.id,patch:{status:"Confirmed",payment:"Pending"}}});
+ const confirm={status:"Confirmed",payment:"Pending"};
+ await assert.rejects(fn.updateOrder.run({auth:adminAuth,data:{id:order.id,patch:confirm}}),e=>e.code==="invalid-argument");
+ await fn.updateOrder.run({auth:adminAuth,data:{id:order.id,patch:{...confirm,expectedUpdatedAt:order.createdAt}}});
  assert.equal((await (await read("store/customerOrders/"+uid+"/"+order.id,cust)).json()).status,"Confirmed");
  console.log("PASS: admin publication, customer order, retry-safe inventory and status sync through callable handlers.");
  const one=[{id:productId,size:"M",qty:1}];
@@ -138,6 +140,72 @@ try{
  const saves=await Promise.allSettled([46000,47000].map(price=>fn.saveProduct.run({auth:adminAuth,data:{product:{...current,price,expectedUpdatedAt:current.updatedAt}}})));
  assert.equal(saves.filter(r=>r.status==="fulfilled").length,1);
  console.log("PASS: competing customers cannot oversell; stale simultaneous order and product edits are rejected.");
+ const stockId="race-"+tag;
+ const sku={...product,id:stockId,stock:{M:4}};
+ await fn.saveProduct.run({auth:adminAuth,data:{product:sku}});
+ const stockRef=admin.database().ref("store/products/"+stockId);
+ const visibleRef=admin.database().ref("store/catalog/"+stockId);
+ const stock=async expected=>{
+  const p=(await stockRef.get()).val();
+  assert.equal(p.stock.M,expected);
+  assert.deepEqual((await visibleRef.get()).val(),p);
+  return p;
+ };
+ const request=(buyer,key=crypto.randomUUID())=>({
+  auth:{...customerAuth,uid:buyer},
+  data:{...orderRequest.data,requestId:key,cart:[{id:stockId,size:"M",qty:1}],
+   customer:{...orderRequest.data.customer,expectedTotal:45000}}
+ });
+ const simultaneous=await Promise.allSettled(Array.from({length:10},(_,i)=>fn.placeOrder.run(request("buyer-"+i))));
+ const placed=simultaneous.filter(x=>x.status==="fulfilled").map(x=>x.value);
+ assert.equal(placed.length,4);
+ for(const x of simultaneous.filter(x=>x.status==="rejected"))assert.match(x.reason.message,/Stock changed/);
+ const soldOut=await stock(0);
+ const cancel=o=>fn.updateOrder.run({auth:adminAuth,data:{id:o.id,patch:{
+  status:"Cancelled",payment:"Pending",expectedStatus:"Placed",expectedUpdatedAt:o.createdAt
+ }}});
+ const cancellations=await Promise.allSettled([cancel(placed[0]),cancel(placed[0])]);
+ assert.equal(cancellations.filter(x=>x.status==="fulfilled").length,1);
+ assert.equal(cancellations.find(x=>x.status==="rejected").reason.code,"aborted");
+ await assert.rejects(fn.saveProduct.run({auth:adminAuth,data:{product:{...soldOut,expectedUpdatedAt:soldOut.updatedAt}}}),e=>e.code==="aborted");
+ const restocked=await stock(1);
+ const repeat=request("repeat-buyer");
+ const repeats=await Promise.all(Array.from({length:5},()=>fn.placeOrder.run(repeat)));
+ assert.equal(new Set(repeats.map(o=>o.id)).size,1);
+ await stock(0);
+ await assert.rejects(fn.placeOrder.run({...repeat,data:{...repeat.data,cart:one}}),e=>e.code==="already-exists");
+ console.log("PASS: 10 buyers for 4 units, duplicate cancellation, stale restock and 5 identical checkouts.");
+ // Disconnect a real SDK listener, mutate stock elsewhere and verify catch-up.
+ database.goOnline(clientDb);
+ const inventory=database.ref(clientDb,"store/catalog/"+stockId+"/stock/M");
+ const seen=[];
+ const stop=database.onValue(inventory,s=>seen.push(s.val()));
+ async function waitForStock(n){
+  for(let i=0;i<100&&seen.at(-1)!==n;i++)await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(seen.at(-1),n);
+ }
+ await waitForStock(0);
+ database.goOffline(clientDb);
+ await cancel(placed[1]);
+ const before=await stock(1);
+ assert.ok(before.updatedAt>restocked.updatedAt);
+ const edit=fn.saveProduct.run({auth:adminAuth,data:{product:{...before,stock:{M:6},expectedUpdatedAt:before.updatedAt}}});
+ const lost=request("interrupted");
+ const [save,purchase]=await Promise.allSettled([edit,fn.placeOrder.run(lost)]);
+ assert.equal(purchase.status,"fulfilled");
+ if(save.status==="rejected")assert.equal(save.reason.code,"aborted");
+ const remaining=save.status==="fulfilled"?5:0;
+ await stock(remaining);
+ assert.equal(seen.at(-1),0);
+ // Treat the first acknowledgement as lost and replay the original token.
+ assert.equal((await fn.placeOrder.run(lost)).id,purchase.value.id);
+ await stock(remaining);
+ await cancel(placed[2]);
+ database.goOnline(clientDb);
+ await waitForStock(remaining+1);
+ stop();database.goOffline(clientDb);
+ await stock(remaining+1);
+ console.log("PASS: checkout racing an admin stock edit, lost acknowledgement replay and offline listener recovery.");
  const history=admin.database().ref("store/customerOrders/"+uid);
  await history.update(Object.fromEntries(Array.from({length:5},(_,i)=>["recent-"+i,{createdAt:Date.now()}])));
  await assert.rejects(fn.placeOrder.run({auth:customerAuth,data:{...orderRequest.data,requestId:crypto.randomUUID()}}),

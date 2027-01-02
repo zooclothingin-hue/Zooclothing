@@ -6,7 +6,7 @@ import {teeOptions,teeCheckout,checkTee} from "./tee-options.js";
 import {focusableElements,labelScrollRegions} from "./accessibility.mjs";
 import {cleanList} from "./firebase-session.mjs";
 import {loginFields,performLogin} from "./login.js";
-import {directPurchase,checkoutItems,bagAfterOrder} from "./checkout-items.mjs";
+import {directPurchase,checkoutItems,bagAfterOrder,checkoutAttempt} from "./checkout-items.mjs";
 import {productPath,productLink,carePanel,shareProduct,compareButton,compareBar,comparison,suggestions,savedAddresses,addressPage,resetForm} from "./customer-ui.js";
 import {outfit} from "./customer-tools.mjs";
 import {fitSection,switchFit,togglePoint,selectedFit,fitDestination} from "./fit-gallery.js";
@@ -198,7 +198,7 @@ document.addEventListener("pointermove",e=>{
  const r=el.getBoundingClientRect();
  el.style.setProperty("--focus",((e.clientX-r.left)/r.width*100)+"% "+((e.clientY-r.top)/r.height*100)+"%");
 });
-let cart=cleanList(get(shopKey("cart"),[]),"bag"),wishlist=readWishes(),filter="All",search="",sort="new",menu=false,overlay=null,selection=null,authMode="signin",isBusy=false,checkoutId=null,toastTimer;
+let cart=cleanList(get(shopKey("cart"),[]),"bag"),wishlist=readWishes(),filter="All",search="",sort="new",menu=false,overlay=null,selection=null,authMode="signin",isBusy=false,toastTimer;
 const nav=()=>location.hash.slice(1)||"home";
 let styleCounts=new Map();
 function indexStyles(){
@@ -215,7 +215,7 @@ const findProduct=id=>state.products?.[id];
 const cartCount=()=>cart.reduce((s,x)=>s+x.qty,0);
 let compared=get(shopKey("compare"),[]),compareSizes={};
 const compareItems=()=>compared.map(id=>products().find(p=>p.id===id)).filter(Boolean);
-let coupon="",directCoupon="",directId=null,shownTotal=null,direct=[];
+let coupon="",directCoupon="",shownTotal=null,direct=[];
 try{
  const saved=JSON.parse(sessionStorage.getItem(shopKey("buy"))||"[]");
  if(Array.isArray(saved)&&saved.length===1&&typeof saved[0]?.id==="string"&&typeof saved[0].size==="string"&&Number.isInteger(saved[0].qty))direct=saved;
@@ -462,6 +462,34 @@ function setupCheckout(){
   if(slot.isConnected&&!placingOrder)orderButton=mountOrderButton(slot,"Place order · "+money(cartQuote().total));
  }).catch(()=>{/* The native submit button remains usable if the bundle is unavailable. */});
 }
+function clearPurchasedItems(uid,buy,items){
+ if(buy){
+  direct=[];directCoupon="";
+  try{sessionStorage.removeItem(shopKey("buy"))}catch{}
+ }else{
+  const updatedBag=bagAfterOrder(false,items,cart);
+  if(updatedBag!==cart){
+   coupon="";
+   if(syncOwner===uid)D.clearOrderedBag(uid,items).catch(shoppingProblem);
+   else{cart=updatedBag;saveCart()}
+  }
+ }
+}
+// A lost acknowledgement can arrive via the private order feed, even
+// after reload and even when the purchase exhausted the last unit.
+function recoverCheckout(){
+ if(placingOrder||!user||!checkingOut()||!orderItems().length)return;
+ const buy=nav()==="buy",items=orderItems(),uid=user.uid;
+ const attempt=checkoutAttempt(uid,buy,items,false);
+ if(!attempt)return;
+ const confirmed=ownOrders().find(o=>o.requestId===attempt.id);
+ if(!confirmed)return;
+ attempt.complete();
+ clearPurchasedItems(uid,buy,items);
+ expandedOrder={id:confirmed.id,view:"confirmation"};
+ navigate("orders");
+ toast("Order "+confirmed.id+" was already placed.");
+}
 async function submitOrder(form,f){
  if(placingOrder)return;
  if(state.catalogPreview)throw Error("Sample products cannot be ordered.");
@@ -471,8 +499,9 @@ async function submitOrder(form,f){
  if(!f.has("consent")||!String(f.get("address")).trim())throw Error("Enter a delivery address and confirm the order.");
  const buy=nav()==="buy";
  if(!orderItems().length)throw Error("No items to order.");
- const requestId=buy?(directId??=crypto.randomUUID()):(checkoutId??=crypto.randomUUID());
+ if(!user)throw Error("Sign in again to place your order.");
  const items=structuredClone(orderItems()),button=orderButton;
+ const uid=user.uid,attempt=checkoutAttempt(uid,buy,items);
  placingOrder=true;
  form.setAttribute("aria-busy","true");
  const controls=Array.from(form.querySelectorAll("input,textarea,select")).filter(el=>!el.disabled);
@@ -480,7 +509,8 @@ async function submitOrder(form,f){
  button?.pending();
  let order;
  try{
-  order=await D.placeOrder({coupon:buy?directCoupon:coupon,expectedTotal:amounts.total,name:f.get("name"),email:f.get("email"),phone:f.get("phone"),address:String(f.get("address")).trim()+", "+f.get("pin"),pin:f.get("pin")},items,requestId);
+  order=await D.placeOrder({coupon:buy?directCoupon:coupon,expectedTotal:amounts.total,name:f.get("name"),email:f.get("email"),phone:f.get("phone"),address:String(f.get("address")).trim()+", "+f.get("pin"),pin:f.get("pin")},items,attempt.id);
+  attempt.complete();
  }catch(error){
   button?.reset();
   throw error;
@@ -488,19 +518,15 @@ async function submitOrder(form,f){
   if(!order){placingOrder=false;controls.forEach(el=>el.disabled=false);form.removeAttribute("aria-busy")}
  }
  try{
-  const updatedBag=bagAfterOrder(buy,items,cart);
-  if(buy){
-   direct=[];directCoupon="";directId=null;
-   try{sessionStorage.removeItem(shopKey("buy"))}catch{}
-  }else{
-   checkoutId=null;
-   if(updatedBag!==cart){cart=updatedBag;coupon="";saveCart()}
-  }
+  if(user?.uid!==uid)return;
+  clearPurchasedItems(uid,buy,items);
   if(button&&form.isConnected)await button.confirmed();
  }finally{
   placingOrder=false;
-  if(nav()===(buy?"buy":"checkout")){expandedOrder={id:order.id,view:"confirmation"};navigate("orders")}
-  toast("Order "+order.id+" placed.");
+  if(user?.uid===uid){
+   if(nav()===(buy?"buy":"checkout")){expandedOrder={id:order.id,view:"confirmation"};navigate("orders")}
+   toast("Order "+order.id+" placed.");
+  }
  }
 }
 function checkout(){
@@ -519,7 +545,7 @@ function checkout(){
  ${savedAddresses(book)}
  ${field("Full name","name",user.displayName||"","text",true,'autocomplete="name" maxlength="100"')}
  ${field("Email","email",user.email||"","email",true,"readonly")}
- ${field("Phone","phone","","tel",true,'autocomplete="tel" maxlength="20" pattern="[0-9+ ()\\-]{7,20}"')}
+ ${field("Phone","phone","","tel",true,'autocomplete="tel" maxlength="20" pattern="[0-9+ \\(\\)\\-]{7,20}"')}
  ${textarea("Delivery address","address").replace("<textarea ",'<textarea required maxlength="400" autocomplete="street-address" ')}
  ${pinBox(true)}
  <details class="save-delivery"><summary>Save to address book</summary>
@@ -714,12 +740,12 @@ function connectShopping(u){
    if(local.length)localStorage.removeItem(shopKey(key));
    const previous=kind==="bag"?cart:wishlist;
    if(JSON.stringify(items)===JSON.stringify(previous))return;
-   if(kind==="bag"){cart=items;checkoutId=null}else wishlist=items;
+   if(kind==="bag"){cart=items;recoverCheckout()}else wishlist=items;
    if(!placingOrder&&!overlay&&!document.activeElement?.closest("form,.smart-search"))render();
   },shoppingProblem));
  }
 }
-function saveCart(){saveList("bag",cart);checkoutId=null}
+function saveCart(){saveList("bag",cart)}
 async function busy(fn){if(isBusy)return;isBusy=true;try{await fn()}catch(e){toast(e.message||"Something went wrong.")}finally{isBusy=false}}
 document.addEventListener("click",e=>{if(e.target.closest(".skip-link")){e.preventDefault();const main=$("#main");if(main){main.tabIndex=-1;main.focus();main.scrollIntoView()}return}const b=e.target.closest("[data-action]");if(!b)return;if(b.tagName==="BUTTON"&&b.type==="submit"&&b.closest("form"))e.preventDefault();let a=b.dataset.action,id=b.dataset.id,i=Number(b.dataset.index);
 if(placingOrder&&checkingOut()){e.preventDefault();return}if(a==="backdrop"){if(e.target===b)closeOverlay();return}if(a==="close"){closeOverlay();return}
@@ -835,7 +861,7 @@ case"buy-now":case"add":{const p=findProduct(currentId());if(!p){toast("Product 
  if(role==="admin"){toast("Sign in as a customer to place orders.");break}
  direct=directPurchase(p,selection.size,selection.qty);
  if(!direct.length){toast("Not enough available stock.");break}
- directCoupon="";directId=null;
+ directCoupon="";
  try{sessionStorage.setItem(shopKey("buy"),JSON.stringify(direct))}catch{}
  navigate("buy");break;
 }
@@ -1075,6 +1101,7 @@ function updateStore(d){
  state={...state,...d};
  if(d.products)indexStyles();
  if(sourceChanged)connectShopping(user);
+ recoverCheckout();
  error=d.connectionError||"";
  ready=!d.catalogLoading||!!error||["account","orders","addresses"].includes(nav());
  checkWatches();

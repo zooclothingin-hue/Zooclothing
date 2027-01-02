@@ -48,7 +48,13 @@ function toast(msg){$("#toast").innerHTML='<div class="toast">'+esc(msg)+'</div>
 async function busy(fn){if(busyState)return;busyState=true;try{await fn()}catch(e){toast(e.name==="QuotaExceededError"?"Demo storage is full. Try a smaller photo.":e.message||"Something went wrong.")}finally{busyState=false}}
 let overlayOrigin=null;
 function showOverlay(type,extra={}){overlayOrigin=document.activeElement;overlay={type,...extra};renderOverlay();setTimeout(()=>$("#overlay .close")?.focus(),20)}
-function closeOverlay(){overlay=null;$("#overlay").innerHTML="";document.body.style.overflow="";$("#app").inert=false;(overlayOrigin?.isConnected?overlayOrigin:document.querySelector(".admin-top h1"))?.focus({preventScroll:true});overlayOrigin=null}
+function closeOverlay(){
+ const stale=$("#overlay [data-stale]");
+ overlay=null;$("#overlay").innerHTML="";document.body.style.overflow="";$("#app").inert=false;
+ if(stale)render();
+ (overlayOrigin?.isConnected?overlayOrigin:document.querySelector(".admin-top h1"))?.focus({preventScroll:true});
+ overlayOrigin=null;
+}
 function adminLead(title,sub,actions=""){return `<div class="admin-lead"><div><h2>${title}</h2><p>${sub}</p></div><div class="toolbar" style="margin:0">${actions}</div></div>`}
 function signInView(){return `<main id="main" class="admin-login"><div class="login-brand">${logo()}<div><p class="eyebrow">ZOO / Studio</p><h1>Run your<br>store.</h1><p>Products, orders, customer information and storefront publishing in one workspace.</p></div><a class="login-link" href="index.html">Visit shop</a></div><div class="login-panel"><form id="auth-form"><p class="eyebrow">Owner access</p><h2>Admin sign in</h2>
  <p class="muted">${D.isDemo()?"Local preview · sample data only":"Sign in to manage ZOO Clothing."}</p>
@@ -645,4 +651,24 @@ default:break}})});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&overlay)closeOverlay();else if(e.key==="Escape"&&adminMenu){adminMenu=false;render();document.querySelector(".admin-top [data-action=admin-menu]")?.focus()}if(e.key==="Tab"&&overlay){const nodes=focusableElements($("#overlay"));if(nodes.length){if(e.shiftKey&&document.activeElement===nodes[0]){e.preventDefault();nodes.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===nodes.at(-1)){e.preventDefault();nodes[0].focus()}}}});
 window.addEventListener("hashchange",()=>{const t=Object.keys(tabIcons).find(t=>tabSlug(t)===location.hash.slice(1));if(t&&t!==adminTab){adminTab=t;adminSearch="";closeOverlay();render()}});
 render();
-D.init(d=>{state={...state,...d};ready=true;if(!uploading&&!overlay&&!document.activeElement?.closest("form"))render();else if(adminTab==="Website CMS")syncPreview()},(u,r)=>{user=u;role=r;ready=true;render()}).catch(e=>{ready=true;error=e.message;render()});
+function warnIfStale(){
+ const form=$("#product-form")||$("#order-form");
+ if(!form||form.querySelector("[data-stale]"))return;
+ const product=form.id==="product-form";
+ if(product&&productEditor.isNew)return;
+ const current=product?findProduct(productEditor.id):state.orders[orderEditor];
+ const expected=product?productEditor.updatedAt:Number(form.dataset.version);
+ if(current&&(product?current.updatedAt:current.updatedAt||current.createdAt||0)===expected)return;
+ const warning=document.createElement("p");
+ warning.dataset.stale="";
+ warning.className="notice";
+ warning.setAttribute("role","alert");
+ warning.textContent=product?"Stock or product details changed. Reopen this product to review the latest values.":"This order changed. Reopen it to review the latest status.";
+ form.prepend(warning);
+}
+D.init(d=>{
+ state={...state,...d};ready=true;
+ if(overlay)warnIfStale();
+ if(!uploading&&!overlay&&!document.activeElement?.closest("form"))render();
+ else if(adminTab==="Website CMS")syncPreview();
+},(u,r)=>{user=u;role=r;ready=true;render()}).catch(e=>{ready=true;error=e.message;render()});
