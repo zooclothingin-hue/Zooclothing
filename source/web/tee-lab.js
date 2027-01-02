@@ -1,4 +1,5 @@
 import * as T from "./tee-three.js";
+import { garmentMotion, lettering, stitch } from "./tee-fabric.js";
 // Keep one editor while the store redraws after a catalogue or navigation update.
 import { teeSizes } from "./tee-options.js";
 import { money } from "./ui.js";
@@ -359,10 +360,15 @@ select,input[type=number]{width:100%;min-width:0;border:1px solid #deded8;backgr
 <div class=row><b>T-shirt colour</b><output id=name></output></div><div class=palette></div>
 <div class=pairs><label>Fit<select id=fit></select></label><label>Fabric<select id=fabric></select></label>
 <label>Size<select id=variant></select></label><label>Quantity<input id=qty type=number value=1 min=1 max=20 required></label></div><hr>
-<b>Print side</b><div class=tabs><button id=front>Front</button><button id=back>Back</button></div><hr>
+<b>Print side</b><div class=tabs><button id=front>Front</button><button id=back>Back</button></div><div class=tabs><button id=left>Left sleeve</button><button id=right>Right sleeve</button></div><hr>
+<div id=finish><b>Finish for this side</b><div class=tabs><button id=print>Print</button><button id=embroider>Embroidery</button></div>
+<p id=thread-note hidden>Stitch preview only. Fine details and colours may vary in production.</p></div>
 <div class=row><b>Artwork</b><button id=clear style="min-height:28px;background:none;border:0;color:#101010;text-decoration:underline;text-underline-offset:4px">Clear</button></div>
 <div role="alert" id="upload-error"></div><div class=row><input id=ink type=color value="#141414" aria-label="Text colour"><input id=word aria-label="Custom text" type=text maxlength=24 placeholder="Enter your text"></div>
-<div class=tabs style="margin-top:0"><button id=graphic>✦ &nbsp; ZOO print</button><label class=upload>↑ &nbsp; Upload<input type=file accept="image/png,image/jpeg,image/webp" id=file aria-label="Upload artwork"></label></div>
+<label>Typeface<select id=font></select></label>
+<div class=row style="margin-top:14px"><label for=curve>Text curve</label><output id=bend for=curve></output><button id=straight class=flat style="min-height:34px;padding:0 10px">Straighten</button></div>
+<input type=range id=curve min=-110 max=110 step=5 value=0>
+<div class=tabs><button id=graphic>✦ &nbsp; ZOO print</button><label class=upload>↑ &nbsp; Upload<input type=file accept="image/png,image/jpeg,image/webp" id=file aria-label="Upload artwork"></label></div>
 <div class=tabs><button id=photo>Photo</button><button id=text>Text</button><button id=remove>Remove</button></div>
 <div class=row><label for=size>Layer size</label><output id=percent></output></div><input id=size type=range min=10 max=125>
 <div class=pairs><label>Left / right<input id=x type=range min=0 max=100></label><label>Up / down<input id=y type=range min=0 max=100></label></div>
@@ -388,11 +394,13 @@ function setup(root, options, onOrder) {
     target = angle,
     zoom = 1,
     spin = false,
-    dirty = true,
+    visible = false,
+    pendingFrame = 0,
+    followRotation = false,
     renderer;
   try {
-    renderer = new T.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
     stage.append(renderer.domElement);
   } catch {
     $("status").textContent = "2D mode";
@@ -400,22 +408,58 @@ function setup(root, options, onOrder) {
   }
   const { sin, cos, abs, PI, sqrt, pow } = Math;
   const fabric = document.createElement("canvas");
-  fabric.width = fabric.height = 256;
-  const fc = fabric.getContext("2d");
-  for (let i = 0; i < 65536; i++) {
-    fc.fillStyle = "hsl(0,0%," + (30 + Math.random() * 40) + "%)";
-    fc.fillRect(i % 256, i >> 8, 1, 1);
-  }
+  fabric.width = fabric.height = 128;
   const tex = new T.CanvasTexture(fabric);
   tex.wrapS = tex.wrapT = T.RepeatWrapping;
-  tex.repeat.set(4, 5);
+  let textureName;
+  function weave(name) {
+    if (name === textureName) return;
+    textureName = name;
+    const linen = /linen|flax|hemp/i.test(name);
+    const mesh = /dry|sport|mesh|poly/i.test(name);
+    const blend = /blend|stretch|lycra/i.test(name);
+    const ctx = fabric.getContext("2d"),
+      pixels = ctx.createImageData(128, 128);
+    const wave = (x) => cos((PI * x) / 4);
+    for (let y = 0; y < 128; y++)
+      for (let x = 0; x < 128; x++) {
+        // Alternating warp and weft, sports mesh, or interlocking jersey loops.
+        const thread = linen
+          ? wave(x) * sin((PI * y) / 8) + wave(y) * cos((PI * x) / 8)
+          : mesh
+            ? wave(x + 4 * Math.floor(y / 8)) + wave(y)
+            : wave(x + (2 * Math.abs((y % 8) - 4)) / 4) + 0.6 * wave(y);
+        const value = 128 + 54 * thread + 11 * sin(x * 31 + y * 53);
+        const i = (y * 128 + x) * 4;
+        pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = value;
+        pixels.data[i + 3] = 255;
+      }
+    ctx.putImageData(pixels, 0, 0);
+    tex.repeat.set(linen ? 3 : 4, linen ? 4 : 6);
+    tex.needsUpdate = true;
+    for (const material of [trim, seam, ...designs.map((d) => d.mat)]) {
+      material.roughness = mesh ? 0.56 : blend ? 0.72 : 0.93;
+      material.bumpScale = linen ? 0.009 : blend ? 0.003 : 0.006;
+    }
+  }
   const cloth = () =>
     new T.MeshStandardMaterial({ roughness: 0.91, side: T.DoubleSide, bumpMap: tex, bumpScale: 0.002 });
   const trim = cloth(),
     seam = cloth();
-  const designs = [0, 1].map((_, i) => {
+  const sides = ["front", "back", "left", "right"];
+  const angles = [0, PI, -0.36, 0.36];
+  const fonts = {
+    Sport: "italic 900 155px Arial, sans-serif",
+    Block: '900 155px Impact, "Arial Black", sans-serif',
+    Classic: "bold 155px Georgia, serif",
+    Studio: 'bold 155px "Courier New", monospace',
+    Script: 'italic 155px "Brush Script MT", cursive',
+    Minimal: "155px Arial, sans-serif",
+  };
+  choices("font", Object.keys(fonts));
+  const designs = sides.map((_, i) => {
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 1024;
+    canvas.width = canvas.height = i > 1 ? 512 : 1024;
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
@@ -424,8 +468,12 @@ function setup(root, options, onOrder) {
     return {
       canvas,
       mat,
+      aspect: i > 1 ? 1 : 1.5,
       text: i ? "" : "ZOO",
       graphic: !i,
+      font: "Sport",
+      curve: 0,
+      embroidered: false,
       img: null,
       layer: "text",
       ink: null,
@@ -433,7 +481,7 @@ function setup(root, options, onOrder) {
       type: { x: 50, y: i ? 50 : 22, size: 85 },
     };
   });
-  function surface(fn, mat, n = 84, m = 64, reverse = false) {
+  function surface(fn, mat, n = 84, m = 64, reverse = false, sleeve = false) {
     const p = [],
       uv = [],
       idx = [],
@@ -444,7 +492,8 @@ function setup(root, options, onOrder) {
           v = j / m,
           [x, y, z] = fn(u, v);
         p.push(x, y, z);
-        uv.push(reverse ? 0.5 - x / 2 : 0.5 + x / 2, (y + 1.5) / 3);
+        if (sleeve) uv.push(reverse ? 1 - u : u, 1 - v);
+        else uv.push(reverse ? 0.5 - x / 2 : 0.5 + x / 2, (y + 1.5) / 3);
         if (i < n && j < m) {
           const a = j * (n + 1) + i,
             b = a + n + 1;
@@ -462,7 +511,7 @@ function setup(root, options, onOrder) {
   }
   function line(fn, r, mat = seam) {
     const points = Array.from({ length: 81 }, (_, i) => new T.Vector3(...fn(i / 80)));
-    shirt.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points), 90, r, 6, false), mat));
+    shirt.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points), 60, r, 6, false), mat));
   }
   function panel(u, v, f) {
     const t = 2 * u - 1,
@@ -481,7 +530,7 @@ function setup(root, options, onOrder) {
   }
   for (const f of [1, -1]) {
     const body = (u, v) => panel(u, v, f);
-    surface(body, designs[f === 1 ? 0 : 1].mat, 150, 100, f < 0);
+    surface(body, designs[f === 1 ? 0 : 1].mat, 96, 64, f < 0);
     line((u) => body(u, 0.979), 0.004);
     line((u) => body(u, 0.989), 0.003);
     line((u) => body(0.32 + 0.36 * u, 0), 0.033, trim);
@@ -498,7 +547,7 @@ function setup(root, options, onOrder) {
             f * 0.045 * sin(PI * v) * sin(u * 10 + v),
         ];
       };
-      surface(sleeve, trim, 60, 32);
+      surface(sleeve, f === 1 ? designs[k ? 2 : 3].mat : trim, 44, 24, k === 1, true);
       line((u) => sleeve(u, 0), 0.008);
       line((u) => sleeve(u, 0.953), 0.005);
       line((u) => sleeve(u, 0.969), 0.004);
@@ -549,6 +598,8 @@ function setup(root, options, onOrder) {
       0.032,
       trim,
     );
+  const motion =
+    renderer && garmentMotion(shirt, matchMedia("(prefers-reduced-motion: reduce)").matches);
   scene.add(new T.HemisphereLight(0xfffdf8, 0x929388, 1.45));
   for (const [x, y, z, c, i] of [
     [-4, 5, 3, 0xfff8ef, 2],
@@ -567,30 +618,48 @@ function setup(root, options, onOrder) {
       .map((x) => parseInt(x, 16));
     return r * 0.299 + g * 0.587 + b * 0.114 > 145 ? "#121119" : "#ffffff";
   }
-  function position(ctx, l, w, h) {
+  function position(ctx, l, w, h, aspect) {
     const k = l.size / 100;
     w *= k;
-    h *= k / 1.5;
+    h *= k / aspect;
     const dx = (814 - w) / 2,
       dy = (800 - h) / 2;
     l.box = { x: 512 + ((l.x - 50) * dx) / 50, y: 540 + ((l.y - 50) * dy) / 50, dx, dy };
     ctx.translate(l.box.x, l.box.y);
-    ctx.scale(k, k / 1.5);
+    ctx.scale(k, k / aspect);
   }
   function draw(d, print = null) {
+    if (!print) {
+      const key = JSON.stringify([
+        color,
+        palette[color][1],
+        textureName,
+        d.text,
+        d.font,
+        d.curve,
+        d.embroidered,
+        d.graphic,
+        d.ink,
+        ...[d.photo, d.type].flatMap((l) => [l.x, l.y, l.size]),
+      ]);
+      if (key === d.key && d.lastImage === d.img) return;
+      d.key = key;
+      d.lastImage = d.img;
+    }
     const ctx = (print || d.canvas).getContext("2d"),
       ink = contrast(palette[color][1]),
       accent = color === 0 ? "#6938ff" : "#ceff68";
-    if (print) ctx.scale(1, 1.5);
+    if (print) ctx.scale(1, d.aspect);
     else {
-      ctx.fillStyle = palette[color][1];
-      ctx.fillRect(0, 0, 1024, 1024);
+      const scale = d.canvas.width / 1024;
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      ctx.clearRect(0, 0, 1024, 1024);
     }
     ctx.save();
 
     if (d.img) {
       const ratio = 550 / Math.max(d.img.width, d.img.height);
-      position(ctx, d.photo, d.img.width * ratio, d.img.height * ratio);
+      position(ctx, d.photo, d.img.width * ratio, d.img.height * ratio, d.aspect);
       ctx.drawImage(
         d.img,
         (-d.img.width * ratio) / 2,
@@ -602,7 +671,7 @@ function setup(root, options, onOrder) {
       ctx.textAlign = "center";
       ctx.fillStyle = ink;
       if (d.graphic) {
-        position(ctx, d.photo, 530, 460);
+        position(ctx, d.photo, 530, 460, d.aspect);
         ctx.save();
         ctx.rotate(-0.35);
         ctx.lineWidth = 12;
@@ -629,16 +698,29 @@ function setup(root, options, onOrder) {
     }
     ctx.restore();
     ctx.save();
-    ctx.font = "italic 900 155px Arial";
+    ctx.font = fonts[d.font];
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = d.ink || ink;
-    position(ctx, d.type, Math.min(580, ctx.measureText(d.text).width) + 40, 200);
-    ctx.fillText(d.text, 0, 0, 580);
+    const label = lettering(ctx, d.text, d.curve);
+    position(ctx, d.type, label.width, label.height, d.aspect);
+    label.paint();
     ctx.restore();
     if (print) return;
+    if (d.embroidered) stitch(ctx);
+    ctx.save();
+    ctx.globalCompositeOperation = "destination-over";
+    ctx.fillStyle = palette[color][1];
+    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.restore();
+    // Keep the weave in the preview only, including over ink.
+    ctx.save();
+    ctx.globalAlpha = 0.125;
+    ctx.fillStyle = ctx.createPattern(fabric, "repeat");
+    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.restore();
     d.mat.map.needsUpdate = true;
-    dirty = true;
+    invalidate();
   }
   function update() {
     const d = designs[side];
@@ -646,13 +728,12 @@ function setup(root, options, onOrder) {
     syncLayer();
     pricing();
     $("name").value = palette[color][0];
-    [$("front"), $("back")].forEach((b, i) => b.setAttribute("aria-pressed", side === i));
+    sides.map($).forEach((b, i) => b.setAttribute("aria-pressed", side === i));
     root
       .querySelectorAll(".palette button")
       .forEach((b, i) => b.setAttribute("aria-pressed", color === i));
     trim.color.set(palette[color][1]);
     seam.color.copy(trim.color).multiplyScalar(0.73);
-    designs.forEach((design) => draw(design));
   }
   function swatches() {
     root.querySelector(".palette").replaceChildren();
@@ -678,27 +759,29 @@ function setup(root, options, onOrder) {
   function turn(i) {
     stop();
     side = i;
-    target = i * PI + Math.round((angle - i * PI) / (2 * PI)) * 2 * PI;
+    followRotation = false;
+    target = angles[i] + Math.round((angle - angles[i]) / (2 * PI)) * 2 * PI;
     update();
   }
-  $("front").onclick = () => turn(0);
-  $("back").onclick = () => turn(1);
+  sides.forEach((id, i) => ($(id).onclick = () => turn(i)));
   // Keep edits on the chosen print side even if the shopper started auto-rotation.
   root.querySelector("aside").addEventListener("focusin", stop);
   root.querySelector("aside").addEventListener("pointerdown", stop);
   $("spin").onclick = () => {
     spin = !spin;
+    followRotation = spin;
+    invalidate();
     $("spin").setAttribute("aria-pressed", spin);
   };
   $("reset").onclick = () => {
     zoom = 1;
     turn(side);
-    dirty = true;
+    invalidate();
   };
   for (const i of [-1, 1])
     $(i < 0 ? "minus" : "plus").onclick = () => {
       zoom = T.MathUtils.clamp(zoom + i * 0.15, 0.7, 1.6);
-      dirty = true;
+      invalidate();
     };
   const layer = (d) => (d.layer === "text" ? d.type : d.photo);
   function syncLayer() {
@@ -706,6 +789,13 @@ function setup(root, options, onOrder) {
       l = layer(d);
     for (const k of ["x", "y", "size"]) $(k).value = l[k];
     $("percent").value = l.size + "%";
+    $("font").value = d.font;
+    $("curve").value = d.curve;
+    $("bend").value = d.curve ? Math.abs(d.curve) + "° " + (d.curve > 0 ? "up" : "down") : "Flat";
+    $("curve").setAttribute("aria-valuetext", $("bend").value);
+    $("print").setAttribute("aria-pressed", !d.embroidered);
+    $("embroider").setAttribute("aria-pressed", d.embroidered);
+    $("thread-note").hidden = !d.embroidered;
     $("ink").value = d.ink || contrast(palette[color][1]);
     for (const k of ["photo", "text"]) $(k).setAttribute("aria-pressed", d.layer === k);
   }
@@ -721,9 +811,33 @@ function setup(root, options, onOrder) {
       draw(d);
       syncLayer();
     };
+  $("curve").oninput = () => {
+    const d = designs[side];
+    d.curve = Number($("curve").value);
+    d.layer = "text";
+    syncLayer();
+    draw(d);
+  };
+  $("straight").onclick = () => {
+    $("curve").value = 0;
+    $("curve").oninput();
+  };
+  for (const id of ["print", "embroider"])
+    $(id).onclick = () => {
+      designs[side].embroidered = id === "embroider";
+      syncLayer();
+      draw(designs[side]);
+    };
   $("word").oninput = () => {
     const d = designs[side];
     d.text = $("word").value;
+    d.layer = "text";
+    syncLayer();
+    draw(d);
+  };
+  $("font").onchange = () => {
+    const d = designs[side];
+    d.font = $("font").value;
     d.layer = "text";
     syncLayer();
     draw(d);
@@ -749,7 +863,7 @@ function setup(root, options, onOrder) {
     update();
   };
   $("clear").onclick = () => {
-    Object.assign(designs[side], { graphic: false, text: "", img: null });
+    Object.assign(designs[side], { graphic: false, text: "", img: null, curve: 0, embroidered: false });
     update();
   };
   let pendingUpload = false;
@@ -771,7 +885,13 @@ function setup(root, options, onOrder) {
     try {
       await img.decode();
       error.textContent = "";
-      Object.assign(d, { layer: "photo", img, graphic: false });
+      // Keep only the pixels needed for the print, even for large phone photos.
+      const artwork = document.createElement("canvas");
+      const scale = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+      artwork.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      artwork.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      artwork.getContext("2d").drawImage(img, 0, 0, artwork.width, artwork.height);
+      Object.assign(d, { layer: "photo", img: artwork, graphic: false });
       update();
     } catch {
       error.textContent = "Unable to open this image. Try another file.";
@@ -823,12 +943,18 @@ function setup(root, options, onOrder) {
       syncLayer();
       return;
     }
-    if (start) target = start[1] + (e.clientX - start[0]) * 0.014;
+    if (start) {
+      target = start[1] + (e.clientX - start[0]) * 0.014;
+      followRotation = true;
+      invalidate();
+    }
   };
   stage.onlostpointercapture = () => (start = null);
   stage.onkeydown = (e) => {
     if (["ArrowRight", "ArrowLeft"].includes(e.key)) {
       stop();
+      followRotation = true;
+      invalidate();
       target += e.key === "ArrowRight" ? 0.3 : -0.3;
       e.preventDefault();
     }
@@ -840,50 +966,59 @@ function setup(root, options, onOrder) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     renderer?.setSize(w, h);
-    dirty = true;
+    invalidate();
   }
   new ResizeObserver(resize).observe(stage);
   resize();
-  let last = performance.now(),
-    visible = false;
+  let last = performance.now();
+  function invalidate() {
+    if (visible && !pendingFrame) pendingFrame = requestAnimationFrame(frame);
+  }
   function frame() {
+    pendingFrame = 0;
     if (!visible) return;
     const now = performance.now(),
       dt = Math.min(0.13, (now - last) / 1000);
     last = now;
     if (spin) target += dt * 0.78;
+    const previousAngle = angle;
     if (Math.abs(angle - target) > 0.0001) {
       angle += (target - angle) * (1 - Math.exp(-12 * dt));
-      dirty = true;
-      const visible = cos(angle) < 0 ? 1 : 0;
-      if (visible !== side && Math.abs(angle - target) < 0.6) {
-        side = visible;
+      const facing = cos(angle) < 0 ? 1 : 0;
+      if (followRotation && facing !== side && Math.abs(angle - target) < 0.6) {
+        side = facing;
         update();
       }
     }
-    if (dirty) {
+    const settling = motion?.step(dt, angle - previousAngle);
+    {
       const narrow = stage.clientWidth < 600 || innerWidth <= 740;
       shirt.scale.setScalar(zoom * Math.min(narrow ? 0.81 : 0.925, camera.aspect * 1.12));
       shirt.scale.x *= fitWidth();
       shirt.rotation.y = angle;
-      shirt.position.y = narrow ? -0.055 : -0.015;
+      shirt.position.set(0, narrow ? -0.055 : -0.015, 0);
+      if (side > 1 && !followRotation) {
+        shirt.scale.multiplyScalar(2);
+        shirt.position.x = (side === 2 ? -1 : 1) * shirt.scale.x * 1.06;
+        shirt.position.y = -0.63 * shirt.scale.y;
+      }
       if (renderer) renderer.render(scene, camera);
       else {
         const c = designs[side].canvas;
         c.style.cssText =
-          "width:46%;height:60%;margin:20% auto;clip-path:polygon(36% 0,50% 8%,64% 0,84% 9%,100% 32%,82% 42%,79% 33%,79% 100%,21% 100%,21% 33%,18% 42%,0 32%,16% 9%)";
+          side > 1
+            ? "width:auto;max-width:85%;height:58%;margin:18% auto"
+            : "width:46%;height:60%;margin:20% auto;clip-path:polygon(36% 0,50% 8%,64% 0,84% 9%,100% 32%,82% 42%,79% 33%,79% 100%,21% 100%,21% 33%,18% 42%,0 32%,16% 9%)";
         stage.replaceChildren(c);
       }
-      dirty = false;
     }
-    requestAnimationFrame(frame);
+    if (spin || settling || Math.abs(angle - target) > 0.0001) invalidate();
   }
   const visibility = new IntersectionObserver(([entry]) => {
     const wasVisible = visible;
     visible = entry.isIntersecting;
     if (visible && !wasVisible) {
       resize();
-      requestAnimationFrame(frame);
     }
   });
   visibility.observe(stage);
@@ -903,6 +1038,9 @@ function setup(root, options, onOrder) {
     if (values.includes(old)) $(id).value = old;
   }
   function pricing() {
+    weave($("fabric").value);
+    motion?.set($("fabric").value, fitWidth());
+    designs.forEach((design) => draw(design));
     const fitIndex = $("fit").selectedIndex,
       fabricIndex = $("fabric").selectedIndex;
     const price = options.prices?.[fitIndex]?.[fabricIndex] || 0,
@@ -921,7 +1059,7 @@ function setup(root, options, onOrder) {
         : !$("qty").validity.valid
           ? "Choose 1–20 tees"
           : "Order this tee · " + money(qty * price + options.shipping);
-    dirty = true;
+    invalidate();
     return {
       price,
       qty,
@@ -944,11 +1082,12 @@ function setup(root, options, onOrder) {
     const ctx = pic.getContext("2d");
     ctx.fillStyle = "#e7e9df";
     ctx.fillRect(0, 0, 850, 850);
-    if (!renderer) ctx.drawImage(designs[i].canvas, 125, 0, 600, 850);
+    if (!renderer) ctx.drawImage(designs[i].canvas, 125, i > 1 ? 125 : 0, 600, i > 1 ? 600 : 850);
     else {
       const oldSize = renderer.getSize(new T.Vector2()),
         oldRatio = renderer.getPixelRatio(),
         oldScale = shirt.scale.clone(),
+        oldPosition = shirt.position.clone(),
         oldAngle = shirt.rotation.y,
         aspect = camera.aspect;
       try {
@@ -957,7 +1096,12 @@ function setup(root, options, onOrder) {
         camera.aspect = 1;
         camera.updateProjectionMatrix();
         shirt.scale.set(fitWidth(), 1, 1);
-        shirt.rotation.y = i * PI;
+        shirt.position.set(0, 0, 0);
+        if (i > 1) {
+          shirt.scale.multiplyScalar(2);
+          shirt.position.set((i === 2 ? -1 : 1) * shirt.scale.x * 1.06, -0.63 * shirt.scale.y, 0);
+        }
+        shirt.rotation.y = angles[i];
         renderer.render(scene, camera);
         ctx.drawImage(renderer.domElement, 0, 0);
       } finally {
@@ -966,16 +1110,21 @@ function setup(root, options, onOrder) {
         camera.aspect = aspect;
         camera.updateProjectionMatrix();
         shirt.scale.copy(oldScale);
+        shirt.position.copy(oldPosition);
         shirt.rotation.y = oldAngle;
-        dirty = true;
+        invalidate();
       }
     }
-    return pic.toDataURL("image/jpeg", 0.88);
+    for (const quality of [0.88, 0.76, 0.62]) {
+      const url = pic.toDataURL("image/jpeg", quality);
+      if (url.length <= 380000) return url;
+    }
+    throw Error("The preview is too large. Try a simpler image.");
   }
   function artwork(d) {
     const sheet = document.createElement("canvas");
     sheet.width = 1024;
-    sheet.height = 1536;
+    sheet.height = sheet.width * d.aspect;
     draw(d, sheet);
     for (const quality of [0.96, 0.86, 0.72]) {
       const url = sheet.toDataURL("image/webp", quality);
@@ -995,9 +1144,14 @@ function setup(root, options, onOrder) {
     }
     $("upload-error").textContent = "";
     try {
+      motion?.settle();
       const order = { ...pricing(), front: snapshot(0), back: snapshot(1) };
       for (const [i, d] of designs.entries()) {
-        if (d.img || d.graphic || d.text.trim()) order[i ? "backPrint" : "frontPrint"] = artwork(d);
+        if (d.img || d.graphic || d.text.trim()) {
+          if (i > 1) order[sides[i]] = snapshot(i);
+          order[sides[i] + "Print"] = artwork(d);
+          if (d.embroidered) (order.embroidery ??= {})[sides[i]] = true;
+        }
       }
       onOrder(order);
     } catch (e) {
@@ -1006,9 +1160,18 @@ function setup(root, options, onOrder) {
   };
   choices("variant", teeSizes);
   $("variant").value = "M";
+  let lastOptions;
   return (next) => {
+    const key = JSON.stringify(next);
+    if (key === lastOptions) {
+      resize();
+      return;
+    }
+    lastOptions = key;
     const previous = palette[color][0];
     options = next;
+    $("finish").hidden = !options.embroidery;
+    if (!options.embroidery) for (const d of designs) d.embroidered = false;
     palette = options.colors;
     color = Math.max(
       0,

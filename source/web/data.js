@@ -1,7 +1,7 @@
 import {teeOptions,teeRecord,checkTee} from "./tee-options.js";
 import {ownerEmail,isOwner} from "./owner.mjs";
 import {reserveStock} from "./inventory.mjs";
-import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "./firebase-session.mjs";
+import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkSdkPrivacy} from "./firebase-session.mjs";
 import {trackingLink,productExtras,changeBook} from "./customer-tools.mjs";
 import {quote,applyBusiness} from "./commerce.mjs";
 import {delivery,zonesData,reviewData} from "./shopping.mjs";
@@ -106,6 +106,7 @@ function audit(d,action,entity){d.audit=[{at:Date.now(),actor:currentUser?.email
 export async function init(onData,onAuth){listener=onData;authListener=onAuth;if(demo){currentUser=demoUser();onAuth(currentUser,currentUser?.role||null);notifyDemo(readDemo());window.addEventListener("storage",e=>{if(e.key===key||e.key===null)notifyDemo(readDemo())});return}
 api=await import("./firebase-web.js");
 ({auth,db,functions}=connectFirebase(api,cfg,adminSurface));
+if(adminSurface)await api.setPersistence(auth,api.browserSessionPersistence);
 const issues=new Set();
 let generation=0;
 const report=()=>{
@@ -129,7 +130,7 @@ const subscribe=(path,prop,transform=v=>v||{},privateSession=null)=>api.onValue(
  report();
 });
 let timeout;
-const privacy=checkPrivacy(cfg.firebase.databaseURL).then(ok=>{
+const privacy=checkSdkPrivacy(api,db).then(ok=>{
  privateReady=ok;
  if(!ok){
   issues.add("privacy");remote.catalogLoading=false;report();return;
@@ -182,6 +183,12 @@ api.onAuthStateChanged(auth,async u=>{
 });
 }
 export const isDemo=()=>demo;
+export const hasAuthenticator=()=>!demo&&currentUser&&api.multiFactor(currentUser).enrolledFactors.some(f=>f.factorId==="totp");
+export async function enrollAuthenticator(){
+ if(demo||!adminSurface||role!=="admin"||!currentUser)throw Error("Sign in as the store owner.");
+ const {enroll}=await import("./owner-security.js");
+ await enroll(api,auth,currentUser);
+}
 export async function signIn(email,password,name,register=false){
  if(adminSurface&&register)throw Error("Staff accounts must be approved by the store owner.");
  email=email.trim();
@@ -207,6 +214,10 @@ export async function signIn(email,password,name,register=false){
    if(name.trim())await api.updateProfile(cr.user,{displayName:name.trim().slice(0,100)});
   }else await api.signInWithEmailAndPassword(auth,email,password);
  }catch(e){
+  if(adminSurface&&e.code==="auth/multi-factor-auth-required"){
+   const {finishLogin}=await import("./owner-security.js");
+   return finishLogin(api,auth,e);
+  }
   if(adminSurface&&["auth/invalid-credential","auth/invalid-login-credentials","auth/wrong-password","auth/user-not-found"].includes(e.code))throw Error("Check your username and password.");
   throw authError(e);
  }
@@ -266,12 +277,16 @@ export async function orderTee(design,f){
  requirePrivateStore();
  const dest=api.ref(db,"teeOrders/"+id);
  try{
-  await api.set(dest,{...t,createdAt:{".sv":"timestamp"}});
+  const timestamp={".sv":"timestamp"};
+  await api.update(api.ref(db),{
+   ["teeOrders/"+id]:{...t,createdAt:timestamp},
+   ["teeCooldown/"+t.uid]:{id,at:timestamp}
+  });
  }catch{
   // A retry after a lost response must never create a second order.
   const existing=await api.get(dest).catch(()=>null);
   if(existing?.val()?.uid===t.uid)return teeRecord(id,existing.val());
-  throw Error("Could not confirm this order. Check My orders or try again with the same design.");
+  throw Error("Order not confirmed. Check My orders and wait 30 seconds before retrying this design.");
  }
  return teeRecord(id,t);
 }

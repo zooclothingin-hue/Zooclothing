@@ -1,4 +1,5 @@
 const {onCall,HttpsError}=require("firebase-functions/v2/https");
+require("firebase-functions/v2").setGlobalOptions({enforceAppCheck:true});
 const {defineSecret}=require("firebase-functions/params");
 const admin=require("firebase-admin");
 const {v2:cloudinary}=require("cloudinary");
@@ -47,7 +48,12 @@ exports.placeOrder=onCall({region},async r=>{authenticated(r);if(r.auth.token.ad
 const {customer,cart,requestId}=r.data||{};
 if(r.auth.token.firebase?.sign_in_provider==="anonymous")fail("unauthenticated","Sign in first.");
 const {quote}=await import("./commerce.mjs");const {reserveStock}=await import("./inventory.mjs");
-const email=r.auth.token.email;if(!validId(requestId)||!customer||!Array.isArray(cart)||cart.length<1||cart.length>30||!text(customer.name,100)||!text(customer.phone,25)||!text(customer.address,500)||!email||!/^\S+@\S+\.\S+$/.test(email))fail("invalid-argument","Invalid order information.");const uid=r.auth.uid, id="ZOO-"+Date.now().toString(36).toUpperCase()+"-"+randomUUID().slice(0,8).toUpperCase();let resultId=id;const s=await change(s=>{s.orders??={};s.requests??={};s.requests[uid]??={};if(s.requests[uid][requestId]){resultId=s.requests[uid][requestId];return s}try{delivery(customer.pin,s.zones)}catch(e){fail("failed-precondition",e.message)}let items;try{items=reserveStock(s.products,cart)}catch(e){fail("failed-precondition",e.message)}for(const item of cart)catalog(s,s.products[item.id]);let totals;
+const email=r.auth.token.email;if(!validId(requestId)||!customer||!Array.isArray(cart)||cart.length<1||cart.length>30||!text(customer.name,100)||!text(customer.phone,25)||!text(customer.address,500)||!email||!/^\S+@\S+\.\S+$/.test(email))fail("invalid-argument","Invalid order information.");const uid=r.auth.uid, id="ZOO-"+Date.now().toString(36).toUpperCase()+"-"+randomUUID().slice(0,8).toUpperCase();let resultId=id;const s=await change(s=>{s.orders??={};s.requests??={};s.requests[uid]??={};if(s.requests[uid][requestId]){resultId=s.requests[uid][requestId];return s}
+// Count inside the stock transaction, after resolving retries of an existing order.
+const cutoff=Date.now()-60000;
+if(Object.values(s.customerOrders?.[uid]||{}).filter(o=>o.createdAt>cutoff).length>=5)
+ fail("resource-exhausted","Please wait a minute before placing another order.");
+try{delivery(customer.pin,s.zones)}catch(e){fail("failed-precondition",e.message)}let items;try{items=reserveStock(s.products,cart)}catch(e){fail("failed-precondition",e.message)}for(const item of cart)catalog(s,s.products[item.id]);let totals;
 try{totals=quote(s.products,cart,s.commerce,customer.coupon)}catch(e){fail("failed-precondition",e.message)}
 if(totals.total!==customer.expectedTotal)fail("failed-precondition","Prices have changed. Review your bag.");
 const order={id,uid,customer:{name:text(customer.name,100),email,pin:customer.pin,phone:text(customer.phone,25),address:text(customer.address,500)},items,...totals,status:"Placed",payment:"Pending",createdAt:Date.now(),history:[{status:"Placed",at:Date.now()}],emailStatus:"Not sent",requestId};s.orders[id]=order;s.requests[uid][requestId]=id;customerOrder(s,order);addAudit(s,r,"Order placed",id);return s});return s.orders[resultId]});

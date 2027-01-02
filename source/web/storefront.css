@@ -242,3 +242,10 @@ body[data-app="storefront"]{--deep-olive:#4a582f;--safe-bottom:env(safe-area-ins
 @keyframes zoo-rise{from{opacity:0;transform:translateY(22px)}}
 @keyframes zoo-arrive{from{opacity:.15;transform:translateY(24px) scale(.96)}}
 @keyframes zoo-unveil{from{opacity:.35;clip-path:inset(0 0 16% 0)}to{opacity:1;clip-path:inset(0)}}
+
+.personal .section-heading{flex-wrap:wrap;gap:12px}
+.personal .product-card{content-visibility:auto;contain-intrinsic-size:auto 420px}
+.product-page .reviews,.product-page .outfit,.browse .product-card,.footer{
+ content-visibility:auto;
+ contain-intrinsic-block-size:auto 360px;
+}

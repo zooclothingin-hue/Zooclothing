@@ -29,6 +29,20 @@ const shop=connectFirebase(sdk,cfg,false),admin=connectFirebase(sdk,cfg,true);
 assert.notEqual(shop.auth,admin.auth);
 assert.equal(shop.db,admin.db);
 assert.equal(shop.functions,"asia-south1");
+{
+ const checks=[];
+ const client={...sdk,ReCaptchaEnterpriseProvider:class{constructor(key){assert.ok(key)}},
+  initializeAppCheck(app,opts){assert.equal(opts.isTokenAutoRefreshEnabled,true);checks.push(app.name)},
+  getAuth(app){assert.ok(checks.includes(app.name));return app.name}};
+ const previous=globalThis.location;
+ try{
+  globalThis.location=new URL("https://zooclothingin-hue.github.io/Zooclothing/");
+  for(const staff of [false,true])connectFirebase(client,configFor(location.hostname),staff);
+  assert.deepEqual(checks,["zoo-store","zoo-admin"]);
+  globalThis.location=new URL("http://localhost:4225/");
+  connectFirebase(sdk,configFor(location.hostname),false);
+ }finally{if(previous)globalThis.location=previous;else delete globalThis.location}
+}
 assert.deepEqual(await googleLogin(sdk,shop.auth),["zoo-store",{prompt:"select_account"}]);
 assert.match(authError({code:"auth/unauthorized-domain"}).message,/Google/);
 for(const reg of [true,false])assert.match(loginFields(reg),/type="button"[^>]*data-action="google-login"/);

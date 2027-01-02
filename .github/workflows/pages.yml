@@ -30,6 +30,8 @@ jobs:
         run: npm ci --prefix source
       - name: Build Firebase browser SDK
         run: npm --prefix source exec -- esbuild source/firebase-web.js --bundle --minify --platform=browser --format=esm --target=es2022 --outfile=source/web/firebase-web.js
+      - name: Build optional browser performance panel
+        run: npm --prefix source exec -- esbuild source/vitals.js --bundle --minify --platform=browser --format=esm --target=es2022 --outfile=source/web/vitals.js
       - name: Prepare GitHub Pages files
         run: node source/scripts/build-pages.mjs
       - name: Configure Pages

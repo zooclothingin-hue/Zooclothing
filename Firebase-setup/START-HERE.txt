@@ -64,6 +64,40 @@ Confirm the displayed owner email. Sign out and back in using username admin
 and that Firebase password. Google sign-in does not grant admin access.
 Use a separate customer account to test checkout.
 
+Optional authenticator setup for the owner
+
+Publish the updated admin page before enrolling. In Firebase Authentication,
+review and approve the Identity Platform upgrade for zoo-clothing. Only after
+the upgrade, use the same trusted machine and Application Default Credentials
+described above. From Firebase-setup run
+
+node enable-totp.cjs --enable-for-zoo-clothing
+
+Open Admin Settings and select Set up authenticator. Enter the setup key
+privately in your authenticator app and verify its six-digit code. Sign in
+again with your password and a fresh code. Keep a secure recovery method
+for your authenticator. Never commit setup keys or verification codes.
+
+Publish the new storefront before enabling Tee Lab orders. Each custom order
+must include its cooldown timestamp in the same database update. The rules
+allow one custom order per customer every 30 seconds. The updated placeOrder
+function limits normal checkout to five orders per customer per minute.
+
+App Check and checkout rollout
+
+Publish the storefront and admin together. The public site identifier in
+app-check.js is restricted to the configured store domains. Register any
+new domain with reCAPTCHA and add it to appCheckHosts before using it.
+Check verified traffic for both apps in Firebase App Check. Only enforce
+Realtime Database after the new clients work and old clients have updated.
+The callable functions require App Check upon deployment. Deploy the
+checkout function after enabling Blaze. Test from a registered domain.
+Keep debug tokens out of the website and source control.
+
+For a local performance readout on a phone, add ?vitals=1 before the hash
+in the store or admin URL. Interact with the page and switch tabs and back
+to finalize the measurements. The panel sends no metrics to a server.
+
 5   VERIFY THE STORE
 
 Upload a small JPG or WebP from Saved photos and select it on a product.

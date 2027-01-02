@@ -1,4 +1,5 @@
 import {teeOptions,teePreview} from "./tee-options.js";
+if(new URLSearchParams(location.search).get("vitals")==="1")import("./vitals.js");
 import {teeEditor,readTeeEditor,editTeeRow,syncPrices} from "./tee-editor.js";
 import {focusableElements,labelScrollRegions} from "./accessibility.mjs";
 import {ownerFields,performLogin} from "./login.js";
@@ -82,7 +83,7 @@ function morePhotos(p){
  return `<details class="guide-inputs"><summary>More photos · Back, side & fabric</summary>
  ${angles.map(key=>imageField(key,key,p.photos?.[key]||"")+btn("Clear photo","clear-photo","text-link",`data-key="${key}"`)).join("")}</details>`
 }
-function settings(){return adminLead("Store settings","Manage delivery areas and store services.")+shippingPanel(state.commerce)+zoneForm()+`<div class="panel stack"><div class="spread"><strong>Accounts and orders</strong>${status(D.isDemo()?"Sample data":"Connected")}</div><div class="spread"><strong>Photos</strong>${status(D.isDemo()?"Saved in this browser":"Check with a test upload")}</div><div class="spread"><strong>Bills by email</strong>${status(D.isDemo()?"Off":"Check with a test order")}</div><hr><p>Indian rupees (₹) · India Standard Time</p>${D.isDemo()?'<p>Resetting removes changes to sample products, orders, photos and pages on this browser.</p>'+btn("Reset sample data","reset-demo","btn outline"):""}</div>`}
+function settings(){return adminLead("Store settings","Manage delivery areas and store services.")+(D.isDemo()?"":'<section class="panel stack"><h3>Account security</h3>'+(D.hasAuthenticator()?'<p>Two-step sign-in is enabled with an authenticator app.</p>':'<p>Use a six-digit code from an authenticator app when signing in.</p>'+btn("Set up authenticator","enroll-authenticator","btn"))+'</section>')+shippingPanel(state.commerce)+zoneForm()+`<div class="panel stack"><div class="spread"><strong>Accounts and orders</strong>${status(D.isDemo()?"Sample data":"Connected")}</div><div class="spread"><strong>Photos</strong>${status(D.isDemo()?"Saved in this browser":"Check with a test upload")}</div><div class="spread"><strong>Bills by email</strong>${status(D.isDemo()?"Off":"Check with a test order")}</div><hr><p>Indian rupees (₹) · India Standard Time</p>${D.isDemo()?'<p>Resetting removes changes to sample products, orders, photos and pages on this browser.</p>'+btn("Reset sample data","reset-demo","btn outline"):""}</div>`}
 function sizesFor(category,existing=[]){
  return D.SIZE_LIST.filter(size=>category==="Bottoms"||!waistSizes.includes(size)||existing.includes(size))
 }
@@ -512,6 +513,7 @@ if(a.startsWith("fit-")||a.startsWith("fg-")){fitAction(a,b);return}
 if(a.startsWith("slide-")){slideAction(a.slice(6),i);return}
 if(a.startsWith("rail-")){railAction(a.slice(5),b,i);return}
 switch(a){
+case "enroll-authenticator":busy(async()=>{await D.enrollAuthenticator();toast("Authenticator enabled. Sign in again.")});break;
 case"look-earlier":case"look-later":case"look-remove":case"look-auto":case"look-manual":case"look-reset":
  updateLook(a.slice(5),i);break;
 case"look-save":

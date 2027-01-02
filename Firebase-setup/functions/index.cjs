@@ -676,6 +676,7 @@ var init_inventory = __esm({
 
 // source/functions/index.js
 var { onCall, HttpsError } = require("firebase-functions/v2/https");
+require("firebase-functions/v2").setGlobalOptions({enforceAppCheck:true});
 var { defineSecret } = require("firebase-functions/params");
 var admin = require("firebase-admin");
 var { v2: cloudinary } = require("cloudinary");
@@ -799,6 +800,9 @@ exports.placeOrder = onCall({ region }, async (r) => {
       resultId = s2.requests[uid][requestId];
       return s2;
     }
+    const cutoff = Date.now() - 60000;
+    if (Object.values(s2.customerOrders?.[uid] || {}).filter((o) => o.createdAt > cutoff).length >= 5)
+      fail("resource-exhausted", "Please wait a minute before placing another order.");
     try {
       delivery2(customer.pin, s2.zones);
     } catch (e) {

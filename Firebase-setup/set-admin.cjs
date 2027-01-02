@@ -16,7 +16,7 @@ async function assign(){
  if(account&&(account.disabled||account.email!==ownerEmail||!account.emailVerified))
   throw Error("The owner account must have a verified email and must not be disabled.");
  const password=process.env.ZOO_OWNER_PASSWORD;
- if(!password||password.length<6)throw Error("Set ZOO_OWNER_PASSWORD to a Firebase password with at least six characters.");
+ if(!password||password.length<16)throw Error("Set ZOO_OWNER_PASSWORD to a Firebase password with at least sixteen characters.");
  console.log(account?"Verified existing owner account:":"Create owner account:",ownerEmail);
  console.log("Set the Firebase password and owner role. Google sign-in will not grant admin access.");
  const check=await prompt.question("Enter the owner email to confirm, or press Enter to cancel: ");

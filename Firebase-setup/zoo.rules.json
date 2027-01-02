@@ -121,7 +121,10 @@
     "teeOptions": {
       ".read": true,
       ".write": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password'",
-      ".validate": "newData.hasChildren(['revision','enabled','colors','fits','fabrics','prices','shipping']) && newData.child('enabled').isBoolean() && newData.child('revision').val() === (data.exists() ? data.child('revision').val()+1 : 1)"
+      ".validate": "newData.hasChildren(['revision','enabled','colors','fits','fabrics','prices','shipping']) && newData.child('enabled').isBoolean() && newData.child('revision').val() === (data.exists() ? data.child('revision').val()+1 : 1)",
+      "embroidery": {
+        ".validate": "newData.isBoolean()"
+      }
     },
     "teeOrders": {
       ".indexOn": [
@@ -130,8 +133,8 @@
       ".read": "(auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password') || (auth != null && query.orderByChild === 'uid' && query.equalTo === auth.uid)",
       "$id": {
         ".read": "auth != null && data.child('uid').val() === auth.uid",
-        ".write": "auth != null && auth.token.admin !== true && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.exists() && $id.matches(/^TEE-[a-f0-9-]{36}$/) && root.child('teeOptions').child('enabled').val() === true && !newData.child('progress').exists()",
-        ".validate": "newData.hasChildren(['uid','email','createdAt','name','address','pin','phone','revision','shipping','colorIndex','fitIndex','fabricIndex','color','hex','fit','fabric','price','qty','size','front','back']) && (newData.hasChild('frontPrint') || newData.hasChild('backPrint'))",
+        ".write": "auth != null && auth.token.admin !== true && auth.token.firebase.sign_in_provider !== 'anonymous' && !data.exists() && newData.exists() && $id.matches(/^TEE-[a-f0-9-]{36}$/) && root.child('teeOptions').child('enabled').val() === true && !newData.child('progress').exists() && newData.parent().parent().child('teeCooldown').child(auth.uid).child('id').val() === $id && newData.parent().parent().child('teeCooldown').child(auth.uid).child('at').val() === now",
+        ".validate": "newData.hasChildren(['uid','email','createdAt','name','address','pin','phone','revision','shipping','colorIndex','fitIndex','fabricIndex','color','hex','fit','fabric','price','qty','size','front','back']) && (newData.hasChild('frontPrint') || newData.hasChild('backPrint') || newData.hasChild('leftPrint') || newData.hasChild('rightPrint')) && newData.hasChild('left') === newData.hasChild('leftPrint') && newData.hasChild('right') === newData.hasChild('rightPrint')",
         "uid": {
           ".validate": "newData.val() === auth.uid"
         },
@@ -203,6 +206,51 @@
         },
         "progress": {
           ".write": "auth != null && auth.token.admin === true && auth.token.email === 'zooclothingin@gmail.com' && auth.token.email_verified === true && auth.token.firebase.sign_in_provider === 'password'"
+        },
+        "$other": {
+          ".validate": false
+        },
+        "leftPrint": {
+          ".validate": "newData.isString() && (newData.val().beginsWith('data:image/webp;base64,') || newData.val().beginsWith('data:image/png;base64,')) && newData.val().length > 100 && newData.val().length <= 550000"
+        },
+        "left": {
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length > 100 && newData.val().length <= 380000"
+        },
+        "rightPrint": {
+          ".validate": "newData.isString() && (newData.val().beginsWith('data:image/webp;base64,') || newData.val().beginsWith('data:image/png;base64,')) && newData.val().length > 100 && newData.val().length <= 550000"
+        },
+        "right": {
+          ".validate": "newData.isString() && newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length > 100 && newData.val().length <= 380000"
+        },
+        "embroidery": {
+          ".validate": "newData.hasChildren() && root.child('teeOptions').child('embroidery').val() === true",
+          "front": {
+            ".validate": "newData.val() === true && newData.parent().parent().hasChild('frontPrint')"
+          },
+          "back": {
+            ".validate": "newData.val() === true && newData.parent().parent().hasChild('backPrint')"
+          },
+          "left": {
+            ".validate": "newData.val() === true && newData.parent().parent().hasChild('leftPrint')"
+          },
+          "right": {
+            ".validate": "newData.val() === true && newData.parent().parent().hasChild('rightPrint')"
+          },
+          "$other": {
+            ".validate": false
+          }
+        }
+      }
+    },
+    "teeCooldown": {
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && newData.exists() && (!data.exists() || now >= data.child('at').val() + 30000)",
+        ".validate": "newData.hasChildren(['id','at']) && newData.child('at').val() === now && newData.child('id').isString() && newData.child('id').val().matches(/^TEE-[a-f0-9-]{36}$/)",
+        "id": {
+          ".validate": "newData.isString()"
+        },
+        "at": {
+          ".validate": "newData.isNumber()"
         },
         "$other": {
           ".validate": false

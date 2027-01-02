@@ -14,6 +14,7 @@ export function teeOptions(saved, demo = false) {
         : [],
       shipping: 0,
       enabled: demo,
+      embroidery: true,
       colors: [
         ["Chalk", "#eceae5"],
         ["Carbon", "#282831"],
@@ -30,6 +31,15 @@ export function teeOptions(saved, demo = false) {
 
 export function checkTee(t, options) {
   if (!options?.enabled || !t.price) throw Error("Custom orders are currently paused.");
+  if (
+    t.embroidery &&
+    (!options.embroidery ||
+      Object.entries(t.embroidery).some(
+        ([side, enabled]) =>
+          !["front", "back", "left", "right"].includes(side) || enabled !== true || !t[side + "Print"],
+      ))
+  )
+    throw Error("Review the embroidery options for this design.");
   if (
     t.revision !== options.revision ||
     t.price !== options.prices?.[t.fitIndex]?.[t.fabricIndex] ||
@@ -70,7 +80,7 @@ export function teeRecord(id, t) {
     items: [
       {
         productId: "custom-" + id,
-        name: "Custom T-shirt · " + fit + " · " + fabric,
+        name: "Custom T-shirt · " + fit + " · " + fabric + (t.embroidery ? " · Embroidery" : ""),
         size,
         qty,
         price,
@@ -92,18 +102,21 @@ export function teePreview(t, staff = false) {
   return `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0">${[
     "front",
     "back",
+    "left",
+    "right",
   ]
     .map((k) => {
       const url = t[k];
       if (typeof url !== "string" || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url)) return "";
       const print = t[k + "Print"];
+      const finish = print ? (t.embroidery?.[k] ? "Embroidery" : "Print") : "";
       const link =
         staff &&
         typeof print === "string" &&
         /^data:image\/(webp|png);base64,[A-Za-z0-9+/=]+$/.test(print)
-          ? `<a class="text-link" href="${print}" download="${esc(t.id || "tee")}-${k}.${print.startsWith("data:image/png") ? "png" : "webp"}">Download artwork</a>`
+          ? `<a class="text-link" href="${print}" download="${esc(t.id || "tee")}-${k}-${finish.toLowerCase()}.${print.startsWith("data:image/png") ? "png" : "webp"}">Download artwork</a>`
           : "";
-      return `<figure style="margin:0"><img style="width:100%;border-radius:5px" alt="Custom T-shirt ${k}" src="${url}"><figcaption>${k === "front" ? "Front" : "Back"} ${link}</figcaption></figure>`;
+      return `<figure style="margin:0"><img style="width:100%;border-radius:5px" alt="Custom T-shirt ${k}" src="${url}"><figcaption>${{ front: "Front", back: "Back", left: "Left sleeve", right: "Right sleeve" }[k]}${finish ? " · " + finish : ""} ${link}</figcaption></figure>`;
     })
     .join("")}</div>`;
 }
@@ -120,6 +133,6 @@ export function teeCheckout(t, user, demo) {
  ${textarea("Delivery address", "address").replace("<textarea ", '<textarea required maxlength="400" autocomplete="street-address" ')}
  ${field("Delivery PIN", "pin", "", "text", true, 'inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6"')}
  <p>Payment pending until arranged with the shop.</p>
- <label><input type="checkbox" name="consent" required> I approve both print previews and agree to share them and my delivery details with the shop for this order.</label>
+ <label><input type="checkbox" name="consent" required> I approve all print previews and agree to share them and my delivery details with the shop for this order.</label>
  <button type="submit" class="btn">Place order · ${money(t.qty * t.price + t.shipping)}</button></form></div></main>`;
 }

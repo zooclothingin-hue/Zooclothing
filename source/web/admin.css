@@ -391,3 +391,9 @@
  .fit-work{grid-template-columns:minmax(0,1fr)}
  .fit-preview{position:static}
 }
+
+.owner-dialog{width:min(420px,94vw);border:1px solid var(--line);border-radius:12px;padding:24px;color:var(--ink)}
+.owner-dialog::backdrop{background:#10101080}
+.owner-dialog code{display:block;overflow-wrap:anywhere;font-size:16px;margin:16px 0}
+.owner-dialog input{display:block;padding:12px;width:100%;font-size:18px;letter-spacing:.3em;margin:8px 0}
+.owner-dialog p{margin:12px 0}

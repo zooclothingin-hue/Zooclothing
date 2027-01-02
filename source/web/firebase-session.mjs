@@ -1,6 +1,14 @@
+import {appCheckHosts,appCheckSiteKey} from "./app-check.js";
 // Keep the customer and staff sessions independent, even in the same browser.
 export function connectFirebase(sdk,config,staff){
  const app=sdk.initializeApp(config.firebase,staff?"zoo-admin":"zoo-store");
+ // Register before Auth, RTDB and Functions issue their first requests.
+ if(config.firebase.projectId==="zoo-clothing"&&appCheckHosts.includes(globalThis.location?.hostname)){
+  sdk.initializeAppCheck(app,{
+   provider:new sdk.ReCaptchaEnterpriseProvider(appCheckSiteKey),
+   isTokenAutoRefreshEnabled:true
+  });
+ }
  return {
   auth:sdk.getAuth(app),db:sdk.getDatabase(app,config.firebase.databaseURL),
   functions:sdk.getFunctions(app,config.functionsRegion||"asia-south1")
@@ -51,6 +59,25 @@ export function mergeList(value,local,kind){
  return cleanList([...remote,...pending],kind);
 }
 
+// Use the SDK on registered hosts so the two sentinel reads carry App Check.
+// Require an explicit permission denial plus a successful public rules probe.
+export async function checkSdkPrivacy(sdk,db){
+ const stops=[];
+ let timer;
+ const verify=(path,privatePath)=>new Promise(resolve=>{
+  stops.push(sdk.onValue(sdk.ref(db,path),
+   snap=>resolve(!privatePath&&!snap.exists()),
+   error=>resolve(privatePath&&error.code==="PERMISSION_DENIED"),
+   {onlyOnce:true}));
+ });
+ try{
+  return await Promise.race([
+   Promise.all([verify("shopping/__zoo_policy_check__",true),verify("zooRules/v1",false)]).then(results=>results.every(Boolean)),
+   new Promise(resolve=>{timer=setTimeout(()=>resolve(false),10000)})
+  ]);
+ }catch{return false}
+ finally{clearTimeout(timer);for(const stop of stops)stop()}
+}
 // Look only at empty sentinel paths, with no customer identifiers or tokens.
 // The first must be denied. The second is public only in the ZOO ruleset.
 export async function checkPrivacy(databaseURL,send=fetch){

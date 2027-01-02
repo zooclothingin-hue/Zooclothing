@@ -24,13 +24,23 @@ export function mobileTabs(page,hasAlerts){
  ).join("")+"</nav>";
 }
 
+// Transform only plain, versioned Cloudinary uploads. Leave signed URLs intact.
+export function cardSource(url,hover=false){
+ const original=safe(url),attr=hover?"data-src":"src";
+ const match=original.match(/^(https:\/\/res\.cloudinary\.com\/[\w-]+\/image\/upload\/)(v\d+\/[\w./-]+)$/);
+ if(!match)return attr+'="'+esc(original)+'"';
+ const at=w=>match[1]+"c_limit,f_auto,q_auto,w_"+w+"/"+match[2];
+ const variants=[320,480,720,960].map(w=>at(w)+" "+w+"w").join(", ");
+ return 'data-original="'+esc(original)+'" sizes="(max-width: 740px) 50vw, (max-width: 1100px) 33vw, 25vw" '+attr+'set="'+esc(variants)+'" '+attr+'="'+esc(at(720))+'"';
+}
+
 export function cardImages(p){
  const alt=angles.map(k=>p.photos?.[k]).find(src=>src&&src!==p.image);
  const tile=p.image==="assets/catalog.webp"&&Number.isInteger(p.tile)?p.tile:null;
  const crop=tile===null?"":` style="width:300%;height:200%;left:-${tile%3*100}%;top:-${Math.floor(tile/3)*100}%;object-fit:fill"`;
  return `<span class="card-frame">
- <img class="card-photo" decoding="async" loading="lazy" src="${esc(safe(p.image))}" alt="${esc(p.name)}"${crop}>
- ${alt?`<img class="card-photo alt-view" decoding="async" loading="lazy" src="${esc(safe(alt))}" alt="">`:""}
+ <img class="card-photo" decoding="async" loading="lazy" ${cardSource(p.image)} alt="${esc(p.name)}"${crop}>
+ ${alt?`<img class="card-photo alt-view" decoding="async" loading="lazy" ${cardSource(alt,true)} alt="">`:""}
  </span>`;
 }
 

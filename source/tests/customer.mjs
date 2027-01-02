@@ -6,6 +6,31 @@ import {directPurchase,checkoutItems,bagAfterOrder} from "../web/checkout-items.
 import {shopperOrder} from "../web/order-controls.js";
 import {quote} from "../web/commerce.mjs";
 import {money} from "../web/ui.js";
+import {collections,recentViews} from "../web/recommendations.js";
+import {garmentMotion,lettering} from "../web/tee-fabric.js";
+import {teePreview,checkTee,teeOptions} from "../web/tee-options.js";
+{
+ const points={array:new Float32Array([0,1.3,0, .9,-1.42,.1])};
+ const shirt={children:[{geometry:{getAttribute:()=>points,computeVertexNormals(){}}}]};
+ const motion=garmentMotion(shirt,false);
+ motion.set("Linen",1);
+ const rest=points.array.slice();
+ assert.ok(motion.step(.03,.16));
+ assert.notEqual(points.array[3],rest[3]);
+ assert.deepEqual(points.array.slice(0,3),rest.slice(0,3));
+ for(let i=0;i<180;i++)motion.step(.016,0);
+ assert.deepEqual(points.array,rest);
+ assert.equal(garmentMotion(shirt,true).step(.03,.25),false);
+ const letters=[],ctx={save(){},restore(){},translate(){},rotate(){},scale(){},measureText:()=>({width:90}),fillText:c=>letters.push(c)};
+ lettering(ctx,"ZOO",85).paint();
+ assert.deepEqual(letters,["Z","O","O"]);
+ const order={front:"data:image/jpeg;base64,AAAA",frontPrint:"data:image/webp;base64,AAAA",embroidery:{front:true},price:89900};
+ assert.match(teePreview(order,true),/front-embroidery.webp/);
+ assert.doesNotMatch(teePreview(order),/download=/);
+ assert.throws(()=>checkTee(order,{...teeOptions(null,true),embroidery:false}),/embroidery/);
+ console.log("PASS: fabric movement and settling, reduced motion, curved lettering and embroidery fulfilment.");
+}
+import {cardSource,cardImages} from "../web/storefront.js";
 const memory=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)}};
 globalThis.localStorage=memory();globalThis.sessionStorage=memory();
 globalThis.window={ZOO_CONFIG:{firebase:null},ZOO_ADMIN:false,addEventListener(){}};
@@ -14,6 +39,27 @@ const store=await import("../web/data.js?customer-tests");
 let state;
 await store.init(s=>state=s,()=>{});
 const catalog=Object.values(state.products),tee=state.products["zoo-001"],bone=state.products["zoo-002"],olive=state.products["zoo-007"];
+{
+ const viewed=recentViews("alice",tee.id);
+ assert.deepEqual(recentViews("bob"),[]);
+ assert.deepEqual(recentViews("alice",tee.id),viewed);
+ assert.deepEqual(recentViews("alice",null),[]);
+ const copy=(id,fields)=>({...tee,id,styleId:id,...fields});
+ const options=[tee,olive,copy("sold",{stock:{}}),copy("hidden",{status:"draft"}),
+  copy("future",{releaseAt:Date.now()+60000}),copy("duplicate",{styleId:olive.styleId})];
+ assert.deepEqual(collections(options,{}),{history:[],picks:[]});
+ const {picks,history}=collections(options,{recent:viewed});
+ assert.deepEqual(history,[tee]);
+ assert.equal(picks.length,1);
+ assert.equal(picks[0].styleId,olive.styleId);
+ assert.deepEqual(collections([tee,olive],{bag:[tee],wishes:[olive]}).picks,[]);
+ assert.deepEqual(collections([tee,olive],{orders:[{items:[{productId:tee.id}]}]}).picks,[olive]);
+ const url="https://res.cloudinary.com/sample/image/upload/v123/catalog/tee.webp";
+ assert.match(cardSource(url),/srcset=.*w_320.*w_960/);
+ assert.doesNotMatch(cardSource(url+"?signed=1"),/srcset/);
+ assert.match(cardImages({image:tee.image,photos:{Back:url}}),/alt-view.*data-src=/);
+ console.log("PASS: private recent views, in-stock recommendations, responsive images and deferred hover photos.");
+}
 assert.equal(searchProducts(catalog,"Black T shirt")[0].id,tee.id);
 assert.equal(searchProducts(catalog,"olive oversize")[0].id,olive.id);
 assert.deepEqual(searchProducts(catalog,"no such item"),[]);

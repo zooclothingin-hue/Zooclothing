@@ -10,6 +10,8 @@ function row(k, v, index = -1) {
 export function teeEditor(o) {
   return `<form id="tee-options" class="panel stack" data-revision="${o.revision}">
  <label><input type="checkbox" name="enabled" ${o.enabled ? "checked" : ""}> Accept custom T-shirt orders</label>
+ <label><input type="checkbox" name="embroidery" ${o.embroidery ? "checked" : ""}> Offer embroidery at the same fit and fabric price</label>
+ <p>Each embroidered side includes a reference image and artwork for digitizing. Prepare the machine stitch file before production.</p>
  <p>These tees are made to order. Set a price per tee and one delivery fee per order. Sizes XS–XXL. Pausing orders keeps the designer available.</p>
  ${field("Delivery fee (₹)", "shipping", o.shipping / 100, "number", true, 'min="0" max="10000" step=".01"')}
  ${Object.entries(groups)
@@ -58,6 +60,7 @@ export function readTeeEditor(form) {
   const result = {
     revision: Number(form.dataset.revision) + 1,
     enabled: f.has("enabled"),
+    embroidery: f.has("embroidery"),
     prices: Array.from(form.querySelectorAll("#tee-prices tbody tr"), (tr) =>
       Array.from(tr.querySelectorAll("input"), (el) => Math.round(Number(el.value) * 100)),
     ),

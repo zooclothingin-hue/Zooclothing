@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {createRequire} from "node:module";
 import {initializeApp,deleteApp} from "firebase/app";
 import {getAuth,connectAuthEmulator,createUserWithEmailAndPassword,signInWithEmailAndPassword,signInWithCredential,GoogleAuthProvider,signOut} from "firebase/auth";
-import {checkPrivacy} from "../web/firebase-session.mjs";
+import {checkPrivacy,checkSdkPrivacy} from "../web/firebase-session.mjs";
+import * as database from "firebase/database";
 import {quote} from "../functions/commerce.mjs";
 const projectId="demo-zoo-shop",namespace=projectId+"-default-rtdb",databaseURL="https://"+namespace+".firebaseio.com";
 const host="127.0.0.1:9007",authHost="127.0.0.1:9099";
@@ -20,6 +21,10 @@ const read=(path,token="",body)=>fetch(local+"/"+path+".json?ns="+namespace+(tok
 try{
  const privacy=await checkPrivacy(local,(url,opts)=>fetch(url+"&ns="+namespace,opts));
  assert.equal(privacy,true);
+ const clientDb=database.getDatabase(client);
+ database.connectDatabaseEmulator(clientDb,"127.0.0.1",9007);
+ assert.equal(await checkSdkPrivacy(database,clientDb),true);
+ database.goOffline(clientDb);
  const customer=(await createUserWithEmailAndPassword(auth,email,pass)).user;
  const uid=customer.uid;
  await signOut(auth);
@@ -68,12 +73,25 @@ try{
  const teePath="teeOrders/TEE-"+crypto.randomUUID();
  const photo="data:image/jpeg;base64,"+"a".repeat(160);
  const tee={uid,email,createdAt:{".sv":"timestamp"},name:"Test",address:"Demo",pin:"600001",phone:"9999999999",revision:1,shipping:5000,colorIndex:"0",color:"Black",hex:"#111111",fitIndex:"0",fabricIndex:"1",fit:"Slim",fabric:"Linen",price:70000,qty:2,size:"M",front:photo,back:photo};
+ const submitTee=(body,path=teePath)=>fetch(local+"/.json?ns="+namespace+"&auth="+encodeURIComponent(cust),{method:"PATCH",body:JSON.stringify({
+ [path]:body,["teeCooldown/"+uid]:{id:path.split("/")[1],at:{".sv":"timestamp"}}
+ })});
  tee.frontPrint=photo.replace("jpeg","webp");
- assert.equal((await read(teePath,cust,{...tee,frontPrint:"invalid"})).status,401);
+ assert.equal((await submitTee({...tee,frontPrint:"invalid"})).status,401);
  for(const patch of [{price:1},{price:65000},{progress:{payment:"Paid"}},{revision:0},{fitIndex:"1",fit:"Classic",price:0},{qty:-1},{extra:true},{uid:staff.uid}]){
-  assert.equal((await read(teePath,cust,{...tee,...patch})).status,401);
+  assert.equal((await submitTee({...tee,...patch})).status,401);
  }
- assert.equal((await read(teePath,cust,tee)).status,200);
+ assert.equal((await read(teePath,cust,tee)).status,401);
+ assert.equal((await submitTee({...tee,leftPrint:tee.frontPrint})).status,401);
+ assert.equal((await submitTee({...tee,right:photo})).status,401);
+ assert.equal((await submitTee({...tee,embroidery:{front:true}})).status,401);
+ assert.equal((await read("teeOptions",staffToken,{...options,revision:2,embroidery:true})).status,200);
+ tee.revision=2;
+ for(const embroidery of [{left:true},{other:true},{front:false},{front:"yes"},true]){
+  assert.equal((await submitTee({...tee,embroidery})).status,401);
+ }
+ assert.equal((await submitTee({...tee,leftPrint:tee.frontPrint,frontPrint:null,left:photo,embroidery:{left:true}})).status,200);
+ assert.equal((await submitTee(tee,"teeOrders/TEE-"+crypto.randomUUID())).status,401);
  assert.equal((await read(teePath,cust,tee)).status,401);
  assert.equal((await read(teePath,cust)).status,200);
  assert.equal((await read(teePath,second)).status,401);
@@ -120,6 +138,14 @@ try{
  const saves=await Promise.allSettled([46000,47000].map(price=>fn.saveProduct.run({auth:adminAuth,data:{product:{...current,price,expectedUpdatedAt:current.updatedAt}}})));
  assert.equal(saves.filter(r=>r.status==="fulfilled").length,1);
  console.log("PASS: competing customers cannot oversell; stale simultaneous order and product edits are rejected.");
+ const history=admin.database().ref("store/customerOrders/"+uid);
+ await history.update(Object.fromEntries(Array.from({length:5},(_,i)=>["recent-"+i,{createdAt:Date.now()}])));
+ await assert.rejects(fn.placeOrder.run({auth:customerAuth,data:{...orderRequest.data,requestId:crypto.randomUUID()}}),
+  e=>e.code==="resource-exhausted");
+ assert.equal((await fn.placeOrder.run(orderRequest)).id,order.id);
+ console.log("PASS: the normal checkout rate limit preserves retries.");
 }finally{
+ // RTDB's auth listener schedules a refresh for a signed-in test account.
+ await signOut(auth);
  await deleteApp(client);await admin.app().delete();
 }
