@@ -22,10 +22,13 @@ export function position(ctx, l, w, h, aspect) {
     s = Math.abs(Math.sin(rad));
   const width = c * w + s * h,
     height = s * w + c * h;
-  const k = Math.min(l.size / 100, 804 / width, (785 * aspect) / height);
+  // Leave clearance below the ribbed front collar and above the hem.
+  const top = aspect === 1 ? 140 : 174,
+    bottom = 940;
+  const k = Math.min(l.size / 100, 804 / width, ((bottom - top - 15) * aspect) / height);
   const dx = (814 - width * k) / 2,
-    dy = (800 - (height * k) / aspect) / 2;
-  l.box = { x: 512 + ((l.x - 50) * dx) / 50, y: 540 + ((l.y - 50) * dy) / 50, dx, dy };
+    dy = (bottom - top - (height * k) / aspect) / 2;
+  l.box = { x: 512 + ((l.x - 50) * dx) / 50, y: (top + bottom) / 2 + ((l.y - 50) * dy) / 50, dx, dy };
   ctx.translate(l.box.x, l.box.y);
   ctx.scale(k, k / aspect);
   ctx.rotate(rad);

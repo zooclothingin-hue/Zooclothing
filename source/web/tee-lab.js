@@ -92,6 +92,7 @@ small {
   letter-spacing: 0.1em;
 }
 [hidden] { display: none !important; }
+section.close-up .brand, section.close-up .ring { visibility:hidden; }
 button,
 label.upload {
   border: 1px solid #deded8;
@@ -447,7 +448,7 @@ function setup(root, options, onOrder) {
   const changed = new Set();
   const { sin, cos, PI } = Math;
   const fabric = document.createElement("canvas");
-  const tileSize = 32;
+  const tileSize = 64;
   fabric.width = fabric.height = tileSize;
   let textureName;
   function weave(name) {
@@ -468,7 +469,7 @@ function setup(root, options, onOrder) {
             ? wave(x + 4 * Math.floor(y / 8)) + wave(y)
             : wave(x + (2 * Math.abs((y % 8) - 4)) / 4) + 0.6 * wave(y);
         const yarn = sin(x * 83.17 + y * 41.93) * 17623.34;
-        const value = 128 + 36 * thread + 74 * (yarn - Math.floor(yarn) - 0.5);
+        const value = 128 + 23 * thread + 105 * (yarn - Math.floor(yarn) - 0.5);
         const i = (y * tileSize + x) * 4;
         pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = value;
         pixels.data[i + 3] = 255;
@@ -621,7 +622,8 @@ function setup(root, options, onOrder) {
     ctx.restore();
     // Keep the weave in the preview only, including over ink.
     ctx.save();
-    ctx.globalAlpha = 0.125;
+    ctx.globalCompositeOperation = "soft-light";
+    ctx.globalAlpha = 0.32;
     ctx.fillStyle = ctx.createPattern(fabric, "repeat");
     ctx.fillRect(0, 0, 1024, 1024);
     ctx.restore();
@@ -659,7 +661,7 @@ function setup(root, options, onOrder) {
     for (const id of ["spin", "plus", "minus", "reset", "move"]) $(id).hidden = true;
     stage.style.pointerEvents = "none";
     stage.removeAttribute("tabindex");
-    stage.setAttribute("aria-label","Flat artwork preview");
+    stage.setAttribute("aria-label", "Flat artwork preview");
   }
   async function startView(local = false) {
     loading = true;
@@ -1036,6 +1038,7 @@ function setup(root, options, onOrder) {
     }
     let settling = false;
     try {
+      stage.parentElement.classList.toggle("close-up", (side > 1 && !followRotation) || zoom > 1.15);
       flushArtwork();
       if (renderer) {
         settling = await renderer.render("frame", viewState());
@@ -1107,7 +1110,7 @@ function setup(root, options, onOrder) {
     $("order").textContent = ordering
       ? "Preparing previews…"
       : !options.enabled
-        ? "Orders paused"
+        ? options.pending ? "Choose an option to check pricing" : "Orders paused"
         : !price
           ? "Combination unavailable"
           : !$("qty").validity.valid

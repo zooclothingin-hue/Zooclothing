@@ -30,12 +30,12 @@ export async function createView(canvas, compact, reduced) {
   });
   makeGarment(shirt, designs, trim, seam, compact);
   const motion = garmentMotion(shirt, reduced);
-  scene.add(new T.HemisphereLight(0xfffdf8, 0xafb2b0, 1.65));
+  scene.add(new T.HemisphereLight(0xfffefc, 0xc0c3bd, 1.82));
   for (const [x, y, z, c, i] of [
-    [-4, 5, 3, 0xfff8ef, 2],
-    [4, 2, -3, 0xfff9ee, 1.5],
-    [4, 1, 3, 0xf5f7ed, 0.62],
-    [-3, 2, -4, 0xffffff, 1.8],
+    [-4, 5, 5, 0xfffaf5, 1.65],
+    [4, 2, -3, 0xfff9ee, 1.1],
+    [4, 1, 3, 0xf5f8ff, 0.54],
+    [-3, 2, -4, 0xffffff, 1.35],
   ]) {
     const l = new T.DirectionalLight(c, i);
     l.position.set(x, y, z);
@@ -49,6 +49,9 @@ export async function createView(canvas, compact, reduced) {
   function upload(map, bitmap) {
     const c = map.image;
     if (c.width !== bitmap.width || c.height !== bitmap.height) {
+      // WebGL allocates immutable storage at first upload. A blank panel
+      // becomes a larger texture when its first print is added.
+      map.dispose();
       c.width = bitmap.width;
       c.height = bitmap.height;
     }
@@ -62,14 +65,21 @@ export async function createView(canvas, compact, reduced) {
     for (const { index, bitmap } of images) upload(index === 4 ? tex : designs[index].mat.map, bitmap);
     trim.color.set(hex);
     seam.color.copy(trim.color).multiplyScalar(0.73);
+    // A narrow fit should not squash circular logos. Scale the artwork
+    // uniformly only when needed to keep its edges inside the side seams.
+    for (const { mat } of designs.slice(0, 2)) {
+      const scale = Math.min(1, fit / 0.9);
+      mat.map.center.set(0.5, 0.5);
+      mat.map.repeat.set(fit / scale, 1 / scale);
+    }
     if (lastFabric !== fabric) {
       const linen = /linen|flax|hemp/i.test(fabric),
         mesh = /dry|sport|mesh|poly/i.test(fabric),
         blend = /blend|stretch|lycra/i.test(fabric);
-      tex.repeat.set(linen ? 12 : 16, linen ? 16 : 24);
+      tex.repeat.set(linen ? 9 : 12, linen ? 13 : 18);
       for (const material of [trim, seam, ...designs.map((d) => d.mat)]) {
         material.roughness = mesh ? 0.56 : blend ? 0.72 : 0.93;
-        material.bumpScale = linen ? 0.005 : blend ? 0.002 : 0.003;
+        material.bumpScale = linen ? 0.0035 : blend ? 0.0012 : 0.0018;
       }
       lastFabric = fabric;
     }
@@ -81,21 +91,23 @@ export async function createView(canvas, compact, reduced) {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
     }
-    shirt.scale.setScalar(zoom * Math.min(narrow ? 0.81 : 0.925, camera.aspect * 1.12));
+    shirt.scale.setScalar(zoom * Math.min(narrow ? 0.85 : 0.945, camera.aspect * 1.12));
     shirt.scale.x *= fit;
     shirt.rotation.y = angle;
     shirt.position.set(0, narrow ? -0.055 : -0.015, 0);
     if (side > 1) {
       shirt.scale.multiplyScalar(2);
-      shirt.position.x = (side === 2 ? -1 : 1) * shirt.scale.x * 1.06;
-      shirt.position.y = -0.63 * shirt.scale.y;
+      shirt.position.x = (side === 2 ? -1 : 1) * shirt.scale.x * 1.16;
+      shirt.position.y = -0.4 * shirt.scale.y;
     }
     renderer.render(scene, camera);
   }
   function point(side, [x, y]) {
     ray.setFromCamera({ x, y }, camera);
     const uv = ray.intersectObject(designs[side].mesh, false)[0]?.uv;
-    return uv && [uv.x * 1024, (1 - uv.y) * 1024];
+    if (!uv) return null;
+    const repeat = designs[side].mat.map.repeat;
+    return [512 + (uv.x - 0.5) * 1024 * repeat.x, 512 + (0.5 - uv.y) * 1024 * repeat.y];
   }
   return {
     frame(state) {
@@ -118,7 +130,7 @@ export async function createView(canvas, compact, reduced) {
       const previews = [];
       try {
         for (const [side, angle] of state.views) {
-          paint({ w: 850, h: 850, side, angle, fit: state.fit, narrow: false, zoom: 1 / 0.925 });
+          paint({ w: 850, h: 850, side, angle, fit: state.fit, narrow: false, zoom: 1 / 0.945 });
           if (canvas.transferToImageBitmap) previews.push(canvas.transferToImageBitmap());
           else {
             const copy = surface();

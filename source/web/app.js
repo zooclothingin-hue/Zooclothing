@@ -1,5 +1,6 @@
 import {collections,recentViews} from "./recommendations.js";
 import {catalogPreview} from "./catalog-preview.js";
+import {startStoreSession,usesAppCheck} from "./app-check.js";
 if(new URLSearchParams(location.search).get("vitals")==="1")import("./vitals.js");
 import {teeOptions,teeCheckout,checkTee} from "./tee-options.js";
 import {focusableElements,labelScrollRegions} from "./accessibility.mjs";
@@ -25,6 +26,7 @@ import * as D from "./data.js";
 import {$,esc,safe,money,date,icon,btn,iconBtn,get,put,photo,heroImg,status,field,textarea,select} from "./ui.js";
 import {normalizeContent} from "./content-model.mjs";
 const previewMode=new URLSearchParams(location.search).get("preview")==="1"&&window.parent!==window;
+const protectedStore=!D.isDemo()&&usesAppCheck(window.ZOO_CONFIG);
 let previewContent=null;
 const content=()=>previewContent||state.published;
 const logo=()=>`<a class="logo" href="#home" aria-label="${esc(content().brandName)} home"><img src="${esc(safe(content().logo))}" alt="${esc(content().brandName)}"></a>`;
@@ -364,7 +366,8 @@ function setupTeeLab(){
  async function load(){
   try{
    const {mountTeeLab}=await import("./tee-lab.js");
-   if(host.isConnected)mountTeeLab(host,teeOptions(state.teeOptions,D.isDemo()),reviewTee);
+   const options=teeOptions(state.teeOptions,D.isDemo());
+   if(host.isConnected)mountTeeLab(host,ready?options:{...options,pending:true,enabled:false},reviewTee);
   }catch{
    host.innerHTML='<button class="btn" type="button">Retry Tee Lab</button>';
    host.querySelector("button").onclick=load;
@@ -533,7 +536,10 @@ function checkout(){
 }
 function invoice(o){return '<div id="print-invoice"><div class="spread"><img src="'+esc(safe(content().logo))+'" alt="'+esc(content().brandName)+'" style="width:115px"><div style="text-align:right"><h2 style="padding:0;margin:0">ORDER BILL</h2><p>'+esc(o.id)+'<br>'+date(o.createdAt)+'</p></div></div><hr><p><strong>Bill to:</strong><br>'+esc(o.customer.name)+'<br>'+esc(o.customer.email)+'<br>'+esc(o.customer.address)+'</p><div style="margin:20px 0">'+o.items.map(i=>'<div class="spread" style="border-bottom:1px solid var(--line);padding:10px 0"><div><strong>'+esc(i.name)+(i.color?" · "+esc(i.color):"")+'</strong><p>Size '+esc(i.size)+' · '+i.qty+' × '+money(i.price)+'</p></div><strong>'+money(i.price*i.qty)+'</strong></div>').join("")+'</div>'+breakdown(o)+'<div class="spread"><h3>Total</h3><h3>'+money(o.total)+'</h3></div><p>Payment: '+esc(o.payment)+'</p><p style="font-size:.8rem;color:var(--muted);margin-top:18px">'+(D.isDemo()?"SAMPLE — not a valid tax invoice.":"Order bill. Tax registration and billing terms must be configured before official tax invoice issuance.")+'</p></div><div class="toolbar" style="margin-top:20px">'+btn("Print / Save PDF","print","btn")+'</div>'}
 function renderOverlay(){labelScrollRegions($("#app"));const bagScroll=$(".drawer")?.scrollTop||0;releaseGuide();const container=$("#overlay");$("#app").inert=!!overlay;if(!overlay){container.innerHTML="";document.body.style.overflow="";return}let body="",drawer=false;
-if(overlay.type==="cart"){drawer=true;body='<h2>Your bag ('+cartCount()+')</h2>'+(cart.length?cart.map((c,i)=>{const p=findProduct(c.id);return p?'<div class="cart-line">'+photo(p)+'<div><strong>'+esc(p.name)+'</strong><p>'+esc(p.color)+' · '+esc(c.size)+'</p><div class="quantity" style="margin-top:7px">'+btn("−","qty-down","",'aria-label="Decrease quantity" data-index="'+i+'"')+'<span>'+c.qty+'</span>'+btn("+","qty-up","",'aria-label="Increase quantity" data-index="'+i+'"')+'</div></div><div><strong>'+money(p.price*c.qty)+'</strong>'+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div></div>':'<div class="notice">A product is no longer available. '+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div>'}).join("")+'<div class="cart-total">'+pricing(false)+(state.commerce?.combo?.enabled?btn("Build my combo","combo","text-link"):"")+'<p style="font-size:.83rem;color:var(--muted)">No online payment is collected.</p>'+btn("Proceed to checkout","checkout","btn")+'</div>':'<div class="empty"><h3>Your bag is empty</h3>'+btn("Explore collection","category","btn",'data-cat="All"')+'</div>')}
+if(overlay.type==="cart"&&!ready){
+ drawer=true;
+ body='<h2>Your bag</h2><p role="status">Checking prices and availability…</p>';
+}else if(overlay.type==="cart"){drawer=true;body='<h2>Your bag ('+cartCount()+')</h2>'+(cart.length?cart.map((c,i)=>{const p=findProduct(c.id);return p?'<div class="cart-line">'+photo(p)+'<div><strong>'+esc(p.name)+'</strong><p>'+esc(p.color)+' · '+esc(c.size)+'</p><div class="quantity" style="margin-top:7px">'+btn("−","qty-down","",'aria-label="Decrease quantity" data-index="'+i+'"')+'<span>'+c.qty+'</span>'+btn("+","qty-up","",'aria-label="Increase quantity" data-index="'+i+'"')+'</div></div><div><strong>'+money(p.price*c.qty)+'</strong>'+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div></div>':'<div class="notice">A product is no longer available. '+btn("Remove","remove-cart","text-link",'data-index="'+i+'"')+'</div>'}).join("")+'<div class="cart-total">'+pricing(false)+(state.commerce?.combo?.enabled?btn("Build my combo","combo","text-link"):"")+'<p style="font-size:.83rem;color:var(--muted)">No online payment is collected.</p>'+btn("Proceed to checkout","checkout","btn")+'</div>':'<div class="empty"><h3>Your bag is empty</h3>'+btn("Explore collection","category","btn",'data-cat="All"')+'</div>')}
 if(overlay.type==="product"){const p=findProduct(overlay.id);if(!p){closeOverlay();return}body=productBody(p)}
 if(overlay.type==="finder"){
  const p=findProduct(overlay.id),guide=D.guideFor(p);
@@ -644,7 +650,11 @@ function enterHomeSection(section){
  }
  setTimeout(stop,2400);
 }
-function render(){const page=nav();if(placingOrder&&checkingOut()&&$("#checkout-form"))return;stopMotion?.();stopMotion=null;carousel?.dispose();carousel=null;releaseRail?.();releaseRail=null;releaseLookbook?.();releaseLookbook=null;orderButton?.dispose();orderButton=null;if(page==="admin"&&!previewMode){location.replace("admin.html");return}const c=content();document.documentElement.style.setProperty("--olive",/^#[0-9a-f]{6}$/i.test(c.accent)?c.accent:"#c8d0a3");document.title=c.seoTitle;document.querySelector('meta[name="description"]')?.setAttribute("content",c.seoDescription);if(!ready){
+function render(){const page=nav();if(placingOrder&&checkingOut()&&$("#checkout-form"))return;stopMotion?.();stopMotion=null;carousel?.dispose();carousel=null;releaseRail?.();releaseRail=null;releaseLookbook?.();releaseLookbook=null;orderButton?.dispose();orderButton=null;if(page==="admin"&&!previewMode){location.replace("admin.html");return}const c=content();document.documentElement.style.setProperty("--olive",/^#[0-9a-f]{6}$/i.test(c.accent)?c.accent:"#c8d0a3");document.title=c.seoTitle;document.querySelector('meta[name="description"]')?.setAttribute("content",c.seoDescription);
+ // Keep the public navigation, editorial sections and category links usable
+ // before connecting. Only confirmed snapshots can supply items and prices.
+ const localHome=protectedStore&&!previewMode&&page==="home";
+ if(!ready&&!localHome){
   if(page===document.documentElement.dataset.landing&&$("#welcome")&&["home","tee-lab"].includes(page))return;
   if(!D.isDemo()&&page==="shop"&&filter==="All"&&!search&&!Object.keys(facets).length){
    const preview=catalogPreview(window.ZOO_CONFIG?.firebase?.projectId);
@@ -1059,7 +1069,8 @@ function paintData(){
  render();
 }
 if(nav()==="tee-lab")setupTeeLab();
-render();D.init(d=>{
+render();
+function updateStore(d){
  const sourceChanged=d.catalogPreview!==state.catalogPreview||d.catalogLoading!==state.catalogLoading;
  state={...state,...d};
  if(d.products)indexStyles();
@@ -1069,4 +1080,11 @@ render();D.init(d=>{
  checkWatches();
  if(D.isDemo())paintData();
  else if(!pendingDataFrame)pendingDataFrame=requestAnimationFrame(paintData);
-},(u,r)=>{user=u;role=r;connectShopping(u);loadBook(u,r);render()}).catch(e=>{ready=true;error=e.message;render()});
+}
+function connectStore(){
+ D.init(updateStore,(u,r)=>{user=u;role=r;connectShopping(u);loadBook(u,r);render()}).catch(e=>{
+  if(overlay)closeOverlay();
+  ready=true;error=e.message;render();
+ });
+}
+startStoreSession(connectStore,{page:nav(),preview:previewMode,protectedHost:protectedStore});

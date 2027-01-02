@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {runInNewContext} from "node:vm";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkPrivacy} from "../web/firebase-session.mjs";
+import {startStoreSession,loadEnterprise} from "../web/app-check.js";
 import {loginFields,ownerFields} from "../web/login.js";
 import {isOwner,ownerEmail} from "../functions/owner.mjs";
 import {photoRequest} from "../worker/photos.js";
@@ -35,6 +36,54 @@ const shop=connectFirebase(sdk,cfg,false),admin=connectFirebase(sdk,cfg,true);
 assert.notEqual(shop.auth,admin.auth);
 assert.equal(shop.db,admin.db);
 assert.equal(shop.functions,"asia-south1");
+// Public landings should not contact reCAPTCHA just to display local content.
+// Multiple events from one gesture must never start duplicate subscriptions.
+for(const page of ["home","tee-lab"]){
+ for(const type of ["pointerdown","touchstart","click","keydown","wheel","scroll","hashchange"]){
+  const target=new EventTarget();
+  let count=0;
+  startStoreSession(()=>count++,{page,protectedHost:true},target);
+  assert.equal(count,0);
+  target.dispatchEvent(new Event(type));
+  target.dispatchEvent(new Event("click"));
+  assert.equal(count,1);
+ }
+}
+for(const options of [{page:"shop"},{page:"account"},{page:"checkout"},{page:"home",preview:true},{page:"home",protectedHost:false}]){
+ let count=0;
+ startStoreSession(()=>count++,{protectedHost:true,...options},new EventTarget());
+ assert.equal(count,1);
+}
+{
+ const before=globalThis.location;
+ const doc=globalThis.document;
+ const captcha=globalThis.grecaptcha;
+ let loader;
+ try{
+  globalThis.document={createElement:()=>({remove(){}}),head:{append(script){loader=script}}};
+  globalThis.location=new URL("http://localhost:4225/");
+  await loadEnterprise(configFor(location.hostname));
+  assert.equal(loader,undefined);
+  globalThis.location=new URL("https://zooclothingin-hue.github.io/Zooclothing/");
+  const config=configFor(location.hostname);
+  const blocked=loadEnterprise(config);
+  assert.equal(loader.src,"https://www.recaptcha.net/recaptcha/enterprise.js?render=explicit");
+  loader.onerror();
+  await assert.rejects(blocked,/verification/);
+  const loaded=loadEnterprise(config);
+  globalThis.grecaptcha={enterprise:{ready:callback=>callback()}};
+  loader.onload();
+  await loaded;
+  loader=undefined;
+  await loadEnterprise(config);
+  assert.equal(loader,undefined);
+ }finally{
+  for(const [name,value] of Object.entries({location:before,document:doc,grecaptcha:captcha})){
+   if(value===undefined)delete globalThis[name];else globalThis[name]=value;
+  }
+ }
+}
+console.log("PASS: private landing views, single session startup and Enterprise verification on registered hosts.");
 {
  const checks=[];
  const client={...sdk,ReCaptchaEnterpriseProvider:class{constructor(key){assert.ok(key)}},

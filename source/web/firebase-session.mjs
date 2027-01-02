@@ -1,9 +1,9 @@
-import {appCheckHosts,appCheckSiteKey} from "./app-check.js";
+import {usesAppCheck,appCheckSiteKey} from "./app-check.js";
 // Keep the customer and staff sessions independent, even in the same browser.
 export function connectFirebase(sdk,config,staff){
  const app=sdk.initializeApp(config.firebase,staff?"zoo-admin":"zoo-store");
  // Register before Auth, RTDB and Functions issue their first requests.
- if(config.firebase.projectId==="zoo-clothing"&&appCheckHosts.includes(globalThis.location?.hostname)){
+ if(usesAppCheck(config)){
   sdk.initializeAppCheck(app,{
    provider:new sdk.ReCaptchaEnterpriseProvider(appCheckSiteKey),
    isTokenAutoRefreshEnabled:true

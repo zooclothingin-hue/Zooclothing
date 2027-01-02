@@ -9,7 +9,7 @@ import {money} from "../web/ui.js";
 import {collections,recentViews} from "../web/recommendations.js";
 import {garmentMotion,lettering} from "../web/tee-fabric.js";
 import {artworkHistory,drawPhoto,newLayer,position} from "../web/tee-art.js";
-import {torso} from "../web/tee-garment.js";
+import {torso,sleeveUV,sleevePoint} from "../web/tee-garment.js";
 import {teePreview,checkTee,teeOptions} from "../web/tee-options.js";
 {
  const calls=[];
@@ -46,7 +46,36 @@ import {teePreview,checkTee,teeOptions} from "../web/tee-options.js";
    assert.ok(p.every(Number.isFinite));
    assert.ok(p[1]>torso(i/100,1,face)[1]);
  }
- console.log("PASS: garment contours, photo cropping, rotated bounds, undo, redo and drag grouping.");
+ for(const sign of [-1,1]){
+   const uv=(u,v)=>{
+     const [x,y]=sleevePoint(sign,1,u,v);
+     return sleeveUV(x,y,sign);
+   };
+   // The artwork must fit between the four edges of each sleeve.
+   for(let i=0;i<=100;i++){
+     for(const [u,v] of [[0,i/100],[1,i/100],[i/100,0],[i/100,1]]){
+       const [x,y]=uv(u,v);
+       assert.ok(x<.10||x>.90||y<.08||y>.87);
+     }
+   }
+   // The square print sheet projects at equal scale on both axes, with
+   // positive orientation so lettering reads correctly on either arm.
+   const [x,y]=sleevePoint(sign,1,.4,.6);
+   const [u0,v0]=sleeveUV(x,y,sign);
+   const [ux,vx]=sleeveUV(x+.1,y,sign);
+   const [uy,vy]=sleeveUV(x,y+.1,sign);
+   assert.ok(Math.abs(u0-.5)<.05&&Math.abs(v0-.5)<.05);
+   assert.ok((ux-u0)*(vy-v0)-(uy-u0)*(vx-v0)>0);
+   assert.ok(Math.abs(Math.hypot(ux-u0,vx-v0)-Math.hypot(uy-u0,vy-v0))<1e-8);
+ }
+ for(const y of [0,100]){
+   const pose={...newLayer(y),rotation:45,size:125};
+   const scales=[];
+   position({...ctx,scale:(x,y)=>scales.push([x,y])},pose,550,550,1.5);
+   const half=550*Math.SQRT2*scales[0][1]/2;
+   assert.ok(pose.box.y-half>=174-1e-8&&pose.box.y+half<=940+1e-8);
+ }
+ console.log("PASS: garment contours, sleeve orientation, collar clearance, photo cropping, rotated bounds, undo, redo and drag grouping.");
 }
 {
  const points={array:new Float32Array([0,1.3,0, .9,-1.42,.1])};

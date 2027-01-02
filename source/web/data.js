@@ -1,5 +1,6 @@
 import {teeOptions,teeRecord,checkTee} from "./tee-options.js";
 import {rememberCatalog} from "./catalog-preview.js";
+import {loadEnterprise} from "./app-check.js";
 import {ownerEmail,isOwner} from "./owner.mjs";
 import {reserveStock} from "./inventory.mjs";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkSdkPrivacy} from "./firebase-session.mjs";
@@ -105,7 +106,7 @@ function setDemoUser(u){currentUser=u;if(u)sessionStorage.setItem(demoAuthKey,JS
 function getId(){return "ZOO-"+Date.now().toString(36).toUpperCase()+"-"+crypto.randomUUID().slice(0,6).toUpperCase()}
 function audit(d,action,entity){d.audit=[{at:Date.now(),actor:currentUser?.email||"Demo",action,entity},...(d.audit||[])].slice(0,100)}
 export async function init(onData,onAuth){listener=onData;authListener=onAuth;if(demo){currentUser=demoUser();onAuth(currentUser,currentUser?.role||null);notifyDemo(readDemo());window.addEventListener("storage",e=>{if(e.key===key||e.key===null)notifyDemo(readDemo())});return}
-api=await import("./firebase-web.js");
+[api]=await Promise.all([import("./firebase-web.js"),loadEnterprise(cfg)]);
 ({auth,db,functions}=connectFirebase(api,cfg,adminSurface));
 if(adminSurface)await api.setPersistence(auth,api.browserSessionPersistence);
 const issues=new Set();
