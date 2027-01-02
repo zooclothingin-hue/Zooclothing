@@ -1,5 +1,7 @@
-import * as T from "./tee-three.js";
-import { garmentMotion, lettering, stitch } from "./tee-fabric.js";
+import { openView } from "./tee-view.js";
+import { newLayer, layerState, artworkHistory, drawPhoto, position } from "./tee-art.js";
+import { lettering, stitch } from "./tee-fabric.js";
+const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 // Keep one editor while the store redraws after a catalogue or navigation update.
 import { teeSizes } from "./tee-options.js";
 import { money } from "./ui.js";
@@ -89,6 +91,7 @@ small {
   padding: 7px 10px;
   letter-spacing: 0.1em;
 }
+[hidden] { display: none !important; }
 button,
 label.upload {
   border: 1px solid #deded8;
@@ -353,8 +356,36 @@ select,input[type=number]{width:100%;min-width:0;border:1px solid #deded8;backgr
 #word{flex:1;min-width:0}
 @media(max-width:740px){section{height:clamp(272px,min(106vw,45svh),480px);top:64px}.tools{gap:4px}.tools button{min-height:36px;width:36px}.tools span{display:none}.brand small{display:none}.title{font-size:25px}}
 @media(max-height:560px){section{position:relative;top:0}}
+.history{display:flex;gap:5px;margin-left:auto}
+.history button{min-height:38px;width:38px;font-size:21px}
+aside button:disabled{opacity:.5;cursor:default}
+#transform{margin:4px 0 18px;border-block:1px solid #deded8;padding:14px 0}
+summary{font-weight:bold;cursor:pointer}
+#transform[open] summary,#cropping select{margin-bottom:16px}
+#cropping select{margin-top:8px}
+#transform button{padding-inline:4px;white-space:normal}
+#stack{width:100%}
+@media(min-width:741px) and (max-width:1050px){
+ .layout{padding-inline:2%;grid-template-columns:minmax(0,1fr) 320px}
+ .tools{gap:5px}
+ .tools span{display:none}
+ .brand small{display:none}
+ .title{font-size:30px}
+}
+@media(max-width:740px){
+ aside :is(button, input, select, summary){scroll-margin-top:calc(76px + clamp(272px,min(106vw,45svh),480px));scroll-margin-bottom:86px}
+ #stage canvas{filter:none}
+ .tools button{width:42px;min-height:42px}
+ input[type=range]{min-height:30px;margin:4px 0 14px;touch-action:pan-y}
+ button,select,summary{touch-action:manipulation}
+ .tabs button,.upload,select,input[type=number]{min-height:44px}
+ .history button{width:42px;min-height:42px}
+ #word{font-size:16px}
+}
+@media(max-width:359px){.tools button{width:38px}.tools{gap:3px}#move{padding-inline:8px}}
+@media(max-height:560px){aside :is(button,input,select,summary){scroll-margin-top:72px}}
 </style><div class="layout"><section><div class=ring></div><div id=stage tabindex=0 role=group aria-label="3D T-shirt. Drag or use arrow keys to turn."></div>
-<div class=brand><small>ZOO / CUSTOM T-SHIRTS</small><h2 class="title">TEE <span>LAB</span></h2></div><small class=badge id=status>Live 3D</small>
+<div class=brand><small>ZOO / CUSTOM T-SHIRTS</small><h2 class="title">TEE <span>LAB</span></h2></div><small class=badge id=status>Loading 3D</small>
 <div class=tools><button id=spin aria-label="Auto rotate" aria-pressed=false>⟳</button><span id=hint>Drag to turn</span><button id=move style="width:auto;border-radius:4px;font-size:13px" aria-pressed=false>Move print</button><button id=minus aria-label="Zoom out">−</button><button id=plus aria-label="Zoom in">+</button><button id=reset aria-label="Reset view">⤾</button></div></section>
 <aside><div class=row><h3>Design your tee</h3><strong id=price></strong></div><hr>
 <div class=row><b>T-shirt colour</b><output id=name></output></div><div class=palette></div>
@@ -363,7 +394,7 @@ select,input[type=number]{width:100%;min-width:0;border:1px solid #deded8;backgr
 <b>Print side</b><div class=tabs><button id=front>Front</button><button id=back>Back</button></div><div class=tabs><button id=left>Left sleeve</button><button id=right>Right sleeve</button></div><hr>
 <div id=finish><b>Finish for this side</b><div class=tabs><button id=print>Print</button><button id=embroider>Embroidery</button></div>
 <p id=thread-note hidden>Stitch preview only. Fine details and colours may vary in production.</p></div>
-<div class=row><b>Artwork</b><button id=clear style="min-height:28px;background:none;border:0;color:#101010;text-decoration:underline;text-underline-offset:4px">Clear</button></div>
+<div class=row><b>Artwork</b><div class=history><button id=undo aria-label="Undo on this side" title="Undo">↶</button><button id=redo aria-label="Redo on this side" title="Redo">↷</button></div><button id=clear style="min-height:28px;background:none;border:0;color:#101010;text-decoration:underline;text-underline-offset:4px">Clear</button></div>
 <div role="alert" id="upload-error"></div><div class=row><input id=ink type=color value="#141414" aria-label="Text colour"><input id=word aria-label="Custom text" type=text maxlength=24 placeholder="Enter your text"></div>
 <label>Typeface<select id=font></select></label>
 <div class=row style="margin-top:14px"><label for=curve>Text curve</label><output id=bend for=curve></output><button id=straight class=flat style="min-height:34px;padding:0 10px">Straighten</button></div>
@@ -372,6 +403,22 @@ select,input[type=number]{width:100%;min-width:0;border:1px solid #deded8;backgr
 <div class=tabs><button id=photo>Photo</button><button id=text>Text</button><button id=remove>Remove</button></div>
 <div class=row><label for=size>Layer size</label><output id=percent></output></div><input id=size type=range min=10 max=125>
 <div class=pairs><label>Left / right<input id=x type=range min=0 max=100></label><label>Up / down<input id=y type=range min=0 max=100></label></div>
+<details id=transform>
+<summary>Advanced artwork</summary>
+<div class=row><label for=rotation>Rotation</label><output for=rotation id=degrees></output></div>
+<input id=rotation type=range min=-180 max=180>
+<div class=row><label for=opacity>Opacity</label><output for=opacity id=strength></output></div>
+<input id=opacity type=range min=10 max=100>
+<div class=tabs><button id=flipX>Flip horizontal</button><button id=flipY>Flip vertical</button></div>
+<div id=cropping hidden>
+<label>Photo shape<select id=mask><option>Original</option><option>Square</option><option>Circle</option></select></label>
+<div class=row><label for=crop>Crop zoom</label><output for=crop id=cropValue></output></div>
+<input id=crop type=range min=100 max=300>
+<div class=pairs><label>Crop left / right<input id=focusX type=range min=0 max=100></label><label>Crop up / down<input id=focusY type=range min=0 max=100></label></div>
+</div>
+<div class=tabs><button id=center>Centre</button><button id=restore>Reset layer</button></div>
+<button id=stack></button>
+</details>
 <output id=fee style="display:block;margin-bottom:10px"></output><button id=order>Order this tee</button></aside></div>`;
     configure = setup(root, options, onOrder);
     editor = element;
@@ -381,12 +428,7 @@ select,input[type=number]{width:100%;min-width:0;border:1px solid #deded8;backgr
 }
 function setup(root, options, onOrder) {
   const $ = (id) => root.getElementById(id),
-    stage = $("stage"),
-    scene = new T.Scene(),
-    camera = new T.PerspectiveCamera(31, 1, 0.05, 60),
-    shirt = new T.Group();
-  scene.add(shirt);
-  camera.position.z = 8;
+    stage = $("stage");
   let palette = options.colors;
   let color = 0,
     side = 0,
@@ -397,57 +439,45 @@ function setup(root, options, onOrder) {
     visible = false,
     pendingFrame = 0,
     followRotation = false,
-    renderer;
-  try {
-    renderer = new T.WebGLRenderer({ alpha: true, antialias: true });
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
-    stage.append(renderer.domElement);
-  } catch {
-    $("status").textContent = "2D mode";
-    $("hint").textContent = "WebGL unavailable";
-  }
-  const { sin, cos, abs, PI, sqrt, pow } = Math;
+    renderer,
+    loading = true,
+    ordering = false,
+    rendering = false,
+    dirty = false;
+  const changed = new Set();
+  const { sin, cos, PI } = Math;
   const fabric = document.createElement("canvas");
-  fabric.width = fabric.height = 128;
-  const tex = new T.CanvasTexture(fabric);
-  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  const tileSize = 32;
+  fabric.width = fabric.height = tileSize;
   let textureName;
   function weave(name) {
     if (name === textureName) return;
     textureName = name;
     const linen = /linen|flax|hemp/i.test(name);
     const mesh = /dry|sport|mesh|poly/i.test(name);
-    const blend = /blend|stretch|lycra/i.test(name);
+
     const ctx = fabric.getContext("2d"),
-      pixels = ctx.createImageData(128, 128);
+      pixels = ctx.createImageData(tileSize, tileSize);
     const wave = (x) => cos((PI * x) / 4);
-    for (let y = 0; y < 128; y++)
-      for (let x = 0; x < 128; x++) {
+    for (let y = 0; y < tileSize; y++)
+      for (let x = 0; x < tileSize; x++) {
         // Alternating warp and weft, sports mesh, or interlocking jersey loops.
         const thread = linen
           ? wave(x) * sin((PI * y) / 8) + wave(y) * cos((PI * x) / 8)
           : mesh
             ? wave(x + 4 * Math.floor(y / 8)) + wave(y)
             : wave(x + (2 * Math.abs((y % 8) - 4)) / 4) + 0.6 * wave(y);
-        const value = 128 + 54 * thread + 11 * sin(x * 31 + y * 53);
-        const i = (y * 128 + x) * 4;
+        const yarn = sin(x * 83.17 + y * 41.93) * 17623.34;
+        const value = 128 + 36 * thread + 74 * (yarn - Math.floor(yarn) - 0.5);
+        const i = (y * tileSize + x) * 4;
         pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = value;
         pixels.data[i + 3] = 255;
       }
     ctx.putImageData(pixels, 0, 0);
-    tex.repeat.set(linen ? 3 : 4, linen ? 4 : 6);
-    tex.needsUpdate = true;
-    for (const material of [trim, seam, ...designs.map((d) => d.mat)]) {
-      material.roughness = mesh ? 0.56 : blend ? 0.72 : 0.93;
-      material.bumpScale = linen ? 0.009 : blend ? 0.003 : 0.006;
-    }
+    changed.add(4);
   }
-  const cloth = () =>
-    new T.MeshStandardMaterial({ roughness: 0.91, side: T.DoubleSide, bumpMap: tex, bumpScale: 0.002 });
-  const trim = cloth(),
-    seam = cloth();
   const sides = ["front", "back", "left", "right"];
-  const angles = [0, PI, -0.36, 0.36];
+  const angles = [0, PI, -0.14, 0.14];
   const fonts = {
     Sport: "italic 900 155px Arial, sans-serif",
     Block: '900 155px Impact, "Arial Black", sans-serif',
@@ -457,17 +487,14 @@ function setup(root, options, onOrder) {
     Minimal: "155px Arial, sans-serif",
   };
   choices("font", Object.keys(fonts));
+  // Only the live preview uses a lighter mesh and smaller textures on phones.
+  // Fulfilment always renders from the original layers on a fresh print sheet.
+  const compact = matchMedia("(max-width: 740px)").matches;
   const designs = sides.map((_, i) => {
     const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = i > 1 ? 512 : 1024;
-    const map = new T.CanvasTexture(canvas);
-    map.colorSpace = T.SRGBColorSpace;
-    map.anisotropy = 4;
-    const mat = cloth();
-    mat.map = map;
     return {
       canvas,
-      mat,
+      index: i,
       aspect: i > 1 ? 1 : 1.5,
       text: i ? "" : "ZOO",
       graphic: !i,
@@ -477,140 +504,12 @@ function setup(root, options, onOrder) {
       img: null,
       layer: "text",
       ink: null,
-      photo: { x: 50, y: 43, size: 85 },
-      type: { x: 50, y: i ? 50 : 22, size: 85 },
+      photo: newLayer(43),
+      type: newLayer(i ? 50 : 22),
+      photoOnTop: false,
+      history: artworkHistory(),
     };
   });
-  function surface(fn, mat, n = 84, m = 64, reverse = false, sleeve = false) {
-    const p = [],
-      uv = [],
-      idx = [],
-      geo = new T.BufferGeometry();
-    for (let j = 0; j <= m; j++)
-      for (let i = 0; i <= n; i++) {
-        const u = i / n,
-          v = j / m,
-          [x, y, z] = fn(u, v);
-        p.push(x, y, z);
-        if (sleeve) uv.push(reverse ? 1 - u : u, 1 - v);
-        else uv.push(reverse ? 0.5 - x / 2 : 0.5 + x / 2, (y + 1.5) / 3);
-        if (i < n && j < m) {
-          const a = j * (n + 1) + i,
-            b = a + n + 1;
-          idx.push(a, b, a + 1, b, b + 1, a + 1);
-        }
-      }
-    geo.setAttribute("position", new T.Float32BufferAttribute(p, 3));
-    geo.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    const mesh = new T.Mesh(geo, mat);
-    shirt.add(mesh);
-    const d = designs.find((d) => d.mat === mat);
-    if (d) d.mesh = mesh;
-  }
-  function line(fn, r, mat = seam) {
-    const points = Array.from({ length: 81 }, (_, i) => new T.Vector3(...fn(i / 80)));
-    shirt.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points), 60, r, 6, false), mat));
-  }
-  function panel(u, v, f) {
-    const t = 2 * u - 1,
-      a = abs(t),
-      x = t * (0.99 - 0.065 * sin(v * PI) + 0.018 * sin(v * 9 + t));
-    const neck = a < 0.36 ? sqrt(1 - (a / 0.36) ** 2) : 0;
-    const top = 1.39 - 0.37 * Math.max(0, a - 0.36) - (f > 0 ? 0.24 : 0.055) * neck;
-    const y = top * (1 - v) + (-1.42 + 0.026 * sin(7 * t) + 0.016 * cos(13 * t)) * v;
-    const fold =
-      (0.043 * sin(13 * t + v * 3) + 0.023 * cos(24 * t - v * 4) + 0.02 * sin(t * 33 + v * 5)) *
-      (0.15 + v + 0.46 * a);
-    const depth = (0.32 + 0.09 * sin(PI * v) + fold) * sqrt(1 - t * t * 0.76);
-    const end = 0.16 * Math.max(0, 1 - v / 0.35) ** 0.4;
-    const edge = ((0.32 + 0.09 * sin(PI * v) + fold) * sqrt(0.24) - end) * pow(a, 14);
-    return [x, y, f * (depth - edge + 0.035 * neck * (1 - v)) + 0.03 * sin(v * 5 + t)];
-  }
-  for (const f of [1, -1]) {
-    const body = (u, v) => panel(u, v, f);
-    surface(body, designs[f === 1 ? 0 : 1].mat, 96, 64, f < 0);
-    line((u) => body(u, 0.979), 0.004);
-    line((u) => body(u, 0.989), 0.003);
-    line((u) => body(0.32 + 0.36 * u, 0), 0.033, trim);
-    line((u) => body(0.32 + 0.36 * u, 0.02), 0.005);
-    for (const k of [0, 1]) {
-      const sign = k * 2 - 1;
-      const sleeve = (u, v) => {
-        const [x, y, z] = body(k, u * 0.35);
-        return [
-          x + sign * v * (0.69 - 0.29 * u),
-          y + v * (-0.81 + 0.28 * u),
-          z * (1 - v) +
-            v * (f * 0.246 * pow(Math.max(0, sin(PI * u)), 0.51) + 0.02) +
-            f * 0.045 * sin(PI * v) * sin(u * 10 + v),
-        ];
-      };
-      surface(sleeve, f === 1 ? designs[k ? 2 : 3].mat : trim, 44, 24, k === 1, true);
-      line((u) => sleeve(u, 0), 0.008);
-      line((u) => sleeve(u, 0.953), 0.005);
-      line((u) => sleeve(u, 0.969), 0.004);
-      for (const edge of [0, 1])
-        surface(
-          (u, v) => {
-            const [x, y, z] = sleeve(edge, u);
-            return [x, y + (edge ? -1 : 1) * 0.045 * sin(v * PI), z * (1 - v) + v * 0.02];
-          },
-          trim,
-          30,
-          12,
-        );
-      surface(
-        (u, v) => {
-          const [x, y, z] = body(k, 0.35 + 0.65 * u);
-          return [
-            x + 0.012 * sign * sin(PI * v),
-            y,
-            z * (1 - v) + v * 0.03 * sin((0.35 + 0.65 * u) * 5 + sign),
-          ];
-        },
-        trim,
-        40,
-        6,
-      );
-      surface(
-        (u, v) => {
-          const [x, y, z] = body(k ? 0.68 + 0.32 * u : 0.32 * u, 0);
-          return [
-            x,
-            y + 0.035 * sin(PI * v),
-            z * (1 - v) + v * 0.03 * sin(2 * (k ? 0.68 + 0.32 * u : 0.32 * u) - 1),
-          ];
-        },
-        trim,
-        40,
-        8,
-      );
-    }
-  }
-  for (const u of [0.32, 0.68])
-    line(
-      (v) => {
-        let [x, y, z] = panel(u, 0, 1);
-        return [x, y + 0.03 * sin(PI * v), z + (panel(u, 0, -1)[2] - z) * v];
-      },
-      0.032,
-      trim,
-    );
-  const motion =
-    renderer && garmentMotion(shirt, matchMedia("(prefers-reduced-motion: reduce)").matches);
-  scene.add(new T.HemisphereLight(0xfffdf8, 0x929388, 1.45));
-  for (const [x, y, z, c, i] of [
-    [-4, 5, 3, 0xfff8ef, 2],
-    [4, 2, -3, 0xfff9ee, 1.5],
-    [4, 1, 3, 0xf5f7ed, 0.62],
-    [-3, 2, -4, 0xffffff, 1.8],
-  ]) {
-    const l = new T.DirectionalLight(c, i);
-    l.position.set(x, y, z);
-    scene.add(l);
-  }
   function contrast(hex) {
     const [r, g, b] = hex
       .slice(1)
@@ -618,15 +517,16 @@ function setup(root, options, onOrder) {
       .map((x) => parseInt(x, 16));
     return r * 0.299 + g * 0.587 + b * 0.114 > 145 ? "#121119" : "#ffffff";
   }
-  function position(ctx, l, w, h, aspect) {
-    const k = l.size / 100;
-    w *= k;
-    h *= k / aspect;
-    const dx = (814 - w) / 2,
-      dy = (800 - h) / 2;
-    l.box = { x: 512 + ((l.x - 50) * dx) / 50, y: 540 + ((l.y - 50) * dy) / 50, dx, dy };
-    ctx.translate(l.box.x, l.box.y);
-    ctx.scale(k, k / aspect);
+  // A rapid slider drag can produce several events before the next paint.
+  // Rasterize only the latest state. Ordering also flushes this queue.
+  const dirtyArtwork = new Set();
+  function redraw(d) {
+    dirtyArtwork.add(d);
+    invalidate();
+  }
+  function flushArtwork() {
+    for (const design of dirtyArtwork) draw(design);
+    dirtyArtwork.clear();
   }
   function draw(d, print = null) {
     if (!print) {
@@ -640,11 +540,16 @@ function setup(root, options, onOrder) {
         d.embroidered,
         d.graphic,
         d.ink,
-        ...[d.photo, d.type].flatMap((l) => [l.x, l.y, l.size]),
+        d.photoOnTop,
+        layerState(d.photo),
+        layerState(d.type),
       ]);
       if (key === d.key && d.lastImage === d.img) return;
       d.key = key;
       d.lastImage = d.img;
+      // Empty panels only carry a repeating textile pattern.
+      const px = !(d.graphic || d.img || d.text) ? 128 : d.index > 1 ? 512 : compact ? 640 : 1024;
+      if (d.canvas.width !== px) d.canvas.width = d.canvas.height = px;
     }
     const ctx = (print || d.canvas).getContext("2d"),
       ink = contrast(palette[color][1]),
@@ -655,59 +560,60 @@ function setup(root, options, onOrder) {
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       ctx.clearRect(0, 0, 1024, 1024);
     }
-    ctx.save();
-
-    if (d.img) {
-      const ratio = 550 / Math.max(d.img.width, d.img.height);
-      position(ctx, d.photo, d.img.width * ratio, d.img.height * ratio, d.aspect);
-      ctx.drawImage(
-        d.img,
-        (-d.img.width * ratio) / 2,
-        (-d.img.height * ratio) / 2,
-        d.img.width * ratio,
-        d.img.height * ratio,
-      );
-    } else {
-      ctx.textAlign = "center";
-      ctx.fillStyle = ink;
-      if (d.graphic) {
-        position(ctx, d.photo, 530, 460, d.aspect);
-        ctx.save();
-        ctx.rotate(-0.35);
-        ctx.lineWidth = 12;
-        for (let i = 0; i < 10; i++) {
-          ctx.rotate(0.19);
-          ctx.strokeStyle = i % 3 === 0 ? accent : ink;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, 174, 55, 0, 0, PI * 2);
-          ctx.stroke();
-        }
-        ctx.restore();
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.moveTo(181, -99);
-        for (let i = 1; i <= 8; i++) {
-          const radius = i % 2 ? 20 : 86;
-          ctx.lineTo(181 + sin((i * PI) / 4) * radius, -13 - cos((i * PI) / 4) * radius);
-        }
-        ctx.fill();
+    function paintPhoto() {
+      ctx.save();
+      if (d.img) drawPhoto(ctx, d);
+      else {
+        ctx.textAlign = "center";
         ctx.fillStyle = ink;
-        ctx.font = "bold 24px monospace";
-        ctx.fillText("FUTURE  /  FORM     01", 0, 215);
+        if (d.graphic) {
+          position(ctx, d.photo, 530, 460, d.aspect);
+          ctx.save();
+          ctx.rotate(-0.35);
+          ctx.lineWidth = 12;
+          for (let i = 0; i < 10; i++) {
+            ctx.rotate(0.19);
+            ctx.strokeStyle = i % 3 === 0 ? accent : ink;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 174, 55, 0, 0, PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
+          ctx.fillStyle = accent;
+          ctx.beginPath();
+          ctx.moveTo(181, -99);
+          for (let i = 1; i <= 8; i++) {
+            const radius = i % 2 ? 20 : 86;
+            ctx.lineTo(181 + sin((i * PI) / 4) * radius, -13 - cos((i * PI) / 4) * radius);
+          }
+          ctx.fill();
+          ctx.fillStyle = ink;
+          ctx.font = "bold 24px monospace";
+          ctx.fillText("FUTURE  /  FORM     01", 0, 215);
+        }
       }
+      ctx.restore();
     }
-    ctx.restore();
-    ctx.save();
-    ctx.font = fonts[d.font];
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillStyle = d.ink || ink;
-    const label = lettering(ctx, d.text, d.curve);
-    position(ctx, d.type, label.width, label.height, d.aspect);
-    label.paint();
-    ctx.restore();
+    function paintText() {
+      ctx.save();
+      ctx.font = fonts[d.font];
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = d.ink || ink;
+      const label = lettering(ctx, d.text, d.curve);
+      position(ctx, d.type, label.width, label.height, d.aspect);
+      label.paint();
+      ctx.restore();
+    }
+    if (d.photoOnTop) {
+      paintText();
+      paintPhoto();
+    } else {
+      paintPhoto();
+      paintText();
+    }
     if (print) return;
-    if (d.embroidered) stitch(ctx);
+    if (d.embroidered && (d.img || d.graphic || d.text)) stitch(ctx);
     ctx.save();
     ctx.globalCompositeOperation = "destination-over";
     ctx.fillStyle = palette[color][1];
@@ -719,8 +625,7 @@ function setup(root, options, onOrder) {
     ctx.fillStyle = ctx.createPattern(fabric, "repeat");
     ctx.fillRect(0, 0, 1024, 1024);
     ctx.restore();
-    d.mat.map.needsUpdate = true;
-    invalidate();
+    changed.add(d.index);
   }
   function update() {
     const d = designs[side];
@@ -732,8 +637,6 @@ function setup(root, options, onOrder) {
     root
       .querySelectorAll(".palette button")
       .forEach((b, i) => b.setAttribute("aria-pressed", color === i));
-    trim.color.set(palette[color][1]);
-    seam.color.copy(trim.color).multiplyScalar(0.73);
   }
   function swatches() {
     root.querySelector(".palette").replaceChildren();
@@ -748,20 +651,50 @@ function setup(root, options, onOrder) {
       root.querySelector(".palette").append(b);
     });
   }
-  if (!renderer) {
-    for (const id of ["spin", "plus", "minus", "reset"]) $(id).style.display = "none";
+  function flatView() {
+    renderer = null;
+    stop();
+    $("status").textContent = "2D mode";
+    $("hint").textContent = "WebGL unavailable";
+    for (const id of ["spin", "plus", "minus", "reset", "move"]) $(id).hidden = true;
     stage.style.pointerEvents = "none";
+    stage.removeAttribute("tabindex");
+    stage.setAttribute("aria-label","Flat artwork preview");
+  }
+  async function startView(local = false) {
+    loading = true;
+    $("status").textContent = "Loading 3D";
+    $("move").disabled = true;
+    try {
+      renderer = await openView(
+        stage,
+        compact,
+        matchMedia("(prefers-reduced-motion: reduce)").matches,
+        local,
+      );
+      for (let i = 0; i <= 4; i++) changed.add(i);
+    } catch {
+      flatView();
+    } finally {
+      loading = false;
+      invalidate();
+    }
   }
   function stop() {
     spin = false;
     $("spin").setAttribute("aria-pressed", false);
   }
   function turn(i) {
+    designs[side].history.end();
     stop();
+    stroke = null;
     side = i;
     followRotation = false;
     target = angles[i] + Math.round((angle - angles[i]) / (2 * PI)) * 2 * PI;
-    update();
+    $("word").value = designs[side].text;
+    syncLayer();
+    sides.map($).forEach((button, index) => button.setAttribute("aria-pressed", index === side));
+    invalidate();
   }
   sides.forEach((id, i) => ($(id).onclick = () => turn(i)));
   // Keep edits on the chosen print side even if the shopper started auto-rotation.
@@ -780,15 +713,29 @@ function setup(root, options, onOrder) {
   };
   for (const i of [-1, 1])
     $(i < 0 ? "minus" : "plus").onclick = () => {
-      zoom = T.MathUtils.clamp(zoom + i * 0.15, 0.7, 1.6);
+      zoom = clamp(zoom + i * 0.15, 0.7, 1.6);
       invalidate();
     };
   const layer = (d) => (d.layer === "text" ? d.type : d.photo);
+  const sliders = ["x", "y", "size", "rotation", "opacity", "crop", "focusX", "focusY"];
   function syncLayer() {
     const d = designs[side],
       l = layer(d);
-    for (const k of ["x", "y", "size"]) $(k).value = l[k];
+    for (const k of sliders) if (+$(k).value !== l[k]) $(k).value = l[k];
     $("percent").value = l.size + "%";
+    $("degrees").value = l.rotation + "°";
+    $("strength").value = l.opacity + "%";
+    $("cropValue").value = l.crop + "%";
+    $("mask").value = l.mask;
+    $("cropping").hidden = d.layer !== "photo" || !d.img;
+    const square = l.mask !== "Original";
+    $("focusX").disabled = l.crop === 100 && (!square || d.img?.width <= d.img?.height);
+    $("focusY").disabled = l.crop === 100 && (!square || d.img?.height <= d.img?.width);
+    for (const id of ["flipX", "flipY"]) $(id).setAttribute("aria-pressed", l[id]);
+    $("stack").disabled = !d.text.trim() || !(d.graphic || d.img);
+    $("stack").textContent = d.photoOnTop ? "Bring text to front" : "Bring image to front";
+    $("undo").disabled = !d.history.canUndo;
+    $("redo").disabled = !d.history.canRedo;
     $("font").value = d.font;
     $("curve").value = d.curve;
     $("bend").value = d.curve ? Math.abs(d.curve) + "° " + (d.curve > 0 ? "up" : "down") : "Flat";
@@ -799,73 +746,129 @@ function setup(root, options, onOrder) {
     $("ink").value = d.ink || contrast(palette[color][1]);
     for (const k of ["photo", "text"]) $(k).setAttribute("aria-pressed", d.layer === k);
   }
+
+  function edit(action) {
+    const d = designs[side];
+    d.history.record(d);
+    action(d, layer(d));
+    update();
+  }
+  for (const id of ["undo", "redo"])
+    $(id).onclick = () => {
+      const d = designs[side];
+      d.history.restore(d, id === "redo");
+      // History omits drag bounds. Recompute them even on a no-op edit.
+      d.key = null;
+      if (!options.embroidery) d.embroidered = false;
+      update();
+    };
+  root.addEventListener("keydown", (e) => {
+    if (!(e.ctrlKey || e.metaKey) || e.target === $("word") || e.key.toLowerCase() !== "z") return;
+    e.preventDefault();
+    $(e.shiftKey ? "redo" : "undo").click();
+  });
+  for (const id of ["flipX", "flipY"])
+    $(id).onclick = () =>
+      edit((d, l) => {
+        l[id] = !l[id];
+      });
+  $("mask").onchange = () =>
+    edit((d, l) => {
+      l.mask = $("mask").value;
+    });
+  $("center").onclick = () =>
+    edit((d, l) => {
+      l.x = l.y = 50;
+    });
+  $("restore").onclick = () => edit((d, l) => Object.assign(l, newLayer()));
+  $("stack").onclick = () =>
+    edit((d) => {
+      d.photoOnTop = !d.photoOnTop;
+    });
+  root.addEventListener("change", () => designs[side].history.end());
   for (const k of ["photo", "text"])
     $(k).onclick = () => {
+      designs[side].history.end();
       designs[side].layer = k;
       syncLayer();
     };
-  for (const k of ["x", "y", "size"])
+  for (const k of sliders)
     $(k).oninput = () => {
       const d = designs[side];
+      d.history.record(d, k);
       layer(d)[k] = +$(k).value;
-      draw(d);
+      redraw(d);
       syncLayer();
     };
   $("curve").oninput = () => {
     const d = designs[side];
+    d.history.record(d, "curve");
     d.curve = Number($("curve").value);
     d.layer = "text";
     syncLayer();
-    draw(d);
+    redraw(d);
   };
   $("straight").onclick = () => {
+    designs[side].history.end();
     $("curve").value = 0;
     $("curve").oninput();
   };
   for (const id of ["print", "embroider"])
     $(id).onclick = () => {
+      designs[side].history.record(designs[side]);
       designs[side].embroidered = id === "embroider";
       syncLayer();
-      draw(designs[side]);
+      redraw(designs[side]);
     };
   $("word").oninput = () => {
     const d = designs[side];
+    d.history.record(d, "word");
     d.text = $("word").value;
     d.layer = "text";
     syncLayer();
-    draw(d);
+    redraw(d);
   };
   $("font").onchange = () => {
     const d = designs[side];
+    d.history.record(d, "font");
     d.font = $("font").value;
     d.layer = "text";
     syncLayer();
-    draw(d);
+    redraw(d);
   };
   $("ink").oninput = () => {
     const d = designs[side];
+    d.history.record(d, "ink");
     d.ink = $("ink").value;
     d.layer = "text";
     syncLayer();
-    draw(d);
+    redraw(d);
   };
-  $("graphic").onclick = () => {
-    Object.assign(designs[side], { graphic: true, img: null, layer: "photo" });
-    update();
-  };
-  $("remove").onclick = () => {
-    const d = designs[side];
-    if (d.layer === "text") d.text = "";
-    else {
-      d.img = null;
-      d.graphic = false;
-    }
-    update();
-  };
-  $("clear").onclick = () => {
-    Object.assign(designs[side], { graphic: false, text: "", img: null, curve: 0, embroidered: false });
-    update();
-  };
+  $("graphic").onclick = () =>
+    edit((d) => Object.assign(d, { graphic: true, img: null, layer: "photo" }));
+  $("remove").onclick = () =>
+    edit((d) => {
+      if (d.layer === "text") d.text = "";
+      else {
+        d.img = null;
+        d.graphic = false;
+      }
+    });
+  $("clear").onclick = () =>
+    edit((d) =>
+      Object.assign(d, {
+        graphic: false,
+        text: "",
+        img: null,
+        curve: 0,
+        embroidered: false,
+        ink: null,
+        font: "Sport",
+        photo: newLayer(),
+        type: newLayer(),
+        photoOnTop: false,
+      }),
+    );
   let pendingUpload = false;
   $("file").onchange = async (e) => {
     const file = e.target.files[0],
@@ -891,6 +894,7 @@ function setup(root, options, onOrder) {
       artwork.width = Math.max(1, Math.round(img.naturalWidth * scale));
       artwork.height = Math.max(1, Math.round(img.naturalHeight * scale));
       artwork.getContext("2d").drawImage(img, 0, 0, artwork.width, artwork.height);
+      d.history.record(d);
       Object.assign(d, { layer: "photo", img: artwork, graphic: false });
       update();
     } catch {
@@ -903,18 +907,33 @@ function setup(root, options, onOrder) {
   };
   let start,
     moving = false;
-  const ray = new T.Raycaster();
   function point(e) {
     const rect = stage.getBoundingClientRect();
-    ray.setFromCamera(
-      {
-        x: (2 * (e.clientX - rect.left)) / rect.width - 1,
-        y: 1 - (2 * (e.clientY - rect.top)) / rect.height,
-      },
-      camera,
-    );
-    const uv = ray.intersectObject(designs[side].mesh, false)[0]?.uv;
-    return uv && [uv.x * 1024, (1 - uv.y) * 1024];
+    return [
+      (2 * (e.clientX - rect.left)) / rect.width - 1,
+      1 - (2 * (e.clientY - rect.top)) / rect.height,
+    ];
+  }
+  // Coalesce pointer events while the renderer projects the last pair of
+  // points onto the selected garment surface. A stroke is one undo step.
+  let stroke, dragging;
+  async function drag(s) {
+    while (s.next && stroke === s && renderer) {
+      const to = s.next;
+      s.next = null;
+      const delta = await renderer.drag({ side: s.side, from: s.from, to });
+      if (stroke !== s || s.side !== side || s.layer !== layer(designs[side])) return;
+      s.from = to;
+      if (!delta) continue;
+      const d = designs[side],
+        l = s.layer;
+      if (!l.box) continue;
+      d.history.record(d, s);
+      l.x = clamp(l.x + (delta[0] * 50) / l.box.dx, 0, 100);
+      l.y = clamp(l.y + (delta[1] * 50) / l.box.dy, 0, 100);
+      redraw(d);
+      syncLayer();
+    }
   }
   $("move").onclick = () => {
     moving = !moving;
@@ -924,23 +943,28 @@ function setup(root, options, onOrder) {
     $("move").textContent = moving ? "Rotate tee" : "Move print";
     $("hint").textContent = moving ? "Drag on tee" : "Drag to turn";
   };
-  if (!renderer) $("move").style.display = "none";
+
   stage.onpointerdown = (e) => {
     stop();
+    if (ordering) return;
     start = moving ? point(e) : [e.clientX, angle];
+    stroke = moving ? { from: start, side, layer: layer(designs[side]) } : null;
     stage.setPointerCapture(e.pointerId);
   };
   stage.onpointermove = (e) => {
-    if (moving && start) {
-      const pos = point(e),
-        d = designs[side],
-        l = layer(d);
-      if (!pos || !l.box) return;
-      l.x = T.MathUtils.clamp(l.x + ((pos[0] - start[0]) * 50) / l.box.dx, 0, 100);
-      l.y = T.MathUtils.clamp(l.y + ((pos[1] - start[1]) * 50) / l.box.dy, 0, 100);
-      start = pos;
-      draw(d);
-      syncLayer();
+    if (moving && start && stroke) {
+      const s = stroke;
+      s.next = point(e);
+      if (!s.busy) {
+        s.busy = true;
+        dragging = drag(s)
+          .catch(() => {
+            $("hint").textContent = "Use position sliders";
+          })
+          .finally(() => {
+            s.busy = false;
+          });
+      }
       return;
     }
     if (start) {
@@ -949,7 +973,9 @@ function setup(root, options, onOrder) {
       invalidate();
     }
   };
-  stage.onlostpointercapture = () => (start = null);
+  stage.onlostpointercapture = () => {
+    start = null;
+  };
   stage.onkeydown = (e) => {
     if (["ArrowRight", "ArrowLeft"].includes(e.key)) {
       stop();
@@ -960,28 +986,46 @@ function setup(root, options, onOrder) {
     }
   };
   function resize() {
-    const w = stage.clientWidth,
-      h = stage.clientHeight;
-    if (!w || !h) return;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer?.setSize(w, h);
     invalidate();
   }
   new ResizeObserver(resize).observe(stage);
-  resize();
   let last = performance.now();
   function invalidate() {
-    if (visible && !pendingFrame) pendingFrame = requestAnimationFrame(frame);
+    dirty = true;
+    if (visible && !loading && !rendering && !ordering && !pendingFrame)
+      pendingFrame = requestAnimationFrame(frame);
   }
-  function frame() {
+  function viewState(all = false) {
+    const width = stage.clientWidth,
+      height = stage.clientHeight;
+    const ratio = Math.min(devicePixelRatio, compact ? 1.25 : 1.5);
+    const images = Array.from(all ? [0, 1, 2, 3, 4] : changed, (index) => ({
+      index,
+      bitmap: index === 4 ? fabric : designs[index].canvas,
+    }));
+    changed.clear();
+    return {
+      w: Math.max(1, Math.round(width * ratio)),
+      h: Math.max(1, Math.round(height * ratio)),
+      narrow: width < 600 || innerWidth <= 740,
+      zoom,
+      angle,
+      side: followRotation ? 0 : side,
+      fit: fitWidth(),
+      fabric: textureName,
+      hex: palette[color][1],
+      images,
+    };
+  }
+  async function frame() {
     pendingFrame = 0;
-    if (!visible) return;
+    if (!visible || loading || ordering) return;
+    dirty = false;
+    rendering = true;
     const now = performance.now(),
       dt = Math.min(0.13, (now - last) / 1000);
     last = now;
     if (spin) target += dt * 0.78;
-    const previousAngle = angle;
     if (Math.abs(angle - target) > 0.0001) {
       angle += (target - angle) * (1 - Math.exp(-12 * dt));
       const facing = cos(angle) < 0 ? 1 : 0;
@@ -990,20 +1034,16 @@ function setup(root, options, onOrder) {
         update();
       }
     }
-    const settling = motion?.step(dt, angle - previousAngle);
-    {
-      const narrow = stage.clientWidth < 600 || innerWidth <= 740;
-      shirt.scale.setScalar(zoom * Math.min(narrow ? 0.81 : 0.925, camera.aspect * 1.12));
-      shirt.scale.x *= fitWidth();
-      shirt.rotation.y = angle;
-      shirt.position.set(0, narrow ? -0.055 : -0.015, 0);
-      if (side > 1 && !followRotation) {
-        shirt.scale.multiplyScalar(2);
-        shirt.position.x = (side === 2 ? -1 : 1) * shirt.scale.x * 1.06;
-        shirt.position.y = -0.63 * shirt.scale.y;
-      }
-      if (renderer) renderer.render(scene, camera);
-      else {
+    let settling = false;
+    try {
+      flushArtwork();
+      if (renderer) {
+        settling = await renderer.render("frame", viewState());
+        if ($("move").disabled) {
+          $("move").disabled = false;
+          $("status").textContent = "Live 3D";
+        }
+      } else {
         const c = designs[side].canvas;
         c.style.cssText =
           side > 1
@@ -1011,9 +1051,21 @@ function setup(root, options, onOrder) {
             : "width:46%;height:60%;margin:20% auto;clip-path:polygon(36% 0,50% 8%,64% 0,84% 9%,100% 32%,82% 42%,79% 33%,79% 100%,21% 100%,21% 33%,18% 42%,0 32%,16% 9%)";
         stage.replaceChildren(c);
       }
+    } catch {
+      const retry = renderer?.worker;
+      renderer?.stop();
+      renderer = null;
+      if (retry) await startView(true);
+      else {
+        flatView();
+        dirty = true;
+      }
+    } finally {
+      rendering = false;
+      if (dirty || spin || settling || Math.abs(angle - target) > 0.0001) invalidate();
     }
-    if (spin || settling || Math.abs(angle - target) > 0.0001) invalidate();
   }
+  const initialView = startView();
   const visibility = new IntersectionObserver(([entry]) => {
     const wasVisible = visible;
     visible = entry.isIntersecting;
@@ -1039,8 +1091,8 @@ function setup(root, options, onOrder) {
   }
   function pricing() {
     weave($("fabric").value);
-    motion?.set($("fabric").value, fitWidth());
-    designs.forEach((design) => draw(design));
+
+    designs.forEach(redraw);
     const fitIndex = $("fit").selectedIndex,
       fabricIndex = $("fabric").selectedIndex;
     const price = options.prices?.[fitIndex]?.[fabricIndex] || 0,
@@ -1051,14 +1103,16 @@ function setup(root, options, onOrder) {
         ? money(options.shipping) + " delivery included in total"
         : "Free delivery"
       : "";
-    $("order").disabled = !options.enabled || !price || !$("qty").validity.valid;
-    $("order").textContent = !options.enabled
-      ? "Orders paused"
-      : !price
-        ? "Combination unavailable"
-        : !$("qty").validity.valid
-          ? "Choose 1–20 tees"
-          : "Order this tee · " + money(qty * price + options.shipping);
+    $("order").disabled = ordering || !options.enabled || !price || !$("qty").validity.valid;
+    $("order").textContent = ordering
+      ? "Preparing previews…"
+      : !options.enabled
+        ? "Orders paused"
+        : !price
+          ? "Combination unavailable"
+          : !$("qty").validity.valid
+            ? "Choose 1–20 tees"
+            : "Order this tee · " + money(qty * price + options.shipping);
     invalidate();
     return {
       price,
@@ -1076,45 +1130,14 @@ function setup(root, options, onOrder) {
     };
   }
   for (const id of ["fit", "fabric", "qty"]) $(id).oninput = pricing;
-  function snapshot(i) {
+  function snapshot(i, preview) {
     const pic = document.createElement("canvas");
     pic.width = pic.height = 850;
     const ctx = pic.getContext("2d");
     ctx.fillStyle = "#e7e9df";
     ctx.fillRect(0, 0, 850, 850);
-    if (!renderer) ctx.drawImage(designs[i].canvas, 125, i > 1 ? 125 : 0, 600, i > 1 ? 600 : 850);
-    else {
-      const oldSize = renderer.getSize(new T.Vector2()),
-        oldRatio = renderer.getPixelRatio(),
-        oldScale = shirt.scale.clone(),
-        oldPosition = shirt.position.clone(),
-        oldAngle = shirt.rotation.y,
-        aspect = camera.aspect;
-      try {
-        renderer.setPixelRatio(1);
-        renderer.setSize(850, 850, false);
-        camera.aspect = 1;
-        camera.updateProjectionMatrix();
-        shirt.scale.set(fitWidth(), 1, 1);
-        shirt.position.set(0, 0, 0);
-        if (i > 1) {
-          shirt.scale.multiplyScalar(2);
-          shirt.position.set((i === 2 ? -1 : 1) * shirt.scale.x * 1.06, -0.63 * shirt.scale.y, 0);
-        }
-        shirt.rotation.y = angles[i];
-        renderer.render(scene, camera);
-        ctx.drawImage(renderer.domElement, 0, 0);
-      } finally {
-        renderer.setPixelRatio(oldRatio);
-        renderer.setSize(oldSize.x, oldSize.y);
-        camera.aspect = aspect;
-        camera.updateProjectionMatrix();
-        shirt.scale.copy(oldScale);
-        shirt.position.copy(oldPosition);
-        shirt.rotation.y = oldAngle;
-        invalidate();
-      }
-    }
+    if (preview) ctx.drawImage(preview, 0, 0);
+    else ctx.drawImage(designs[i].canvas, 125, i > 1 ? 125 : 0, 600, i > 1 ? 600 : 850);
     for (const quality of [0.88, 0.76, 0.62]) {
       const url = pic.toDataURL("image/jpeg", quality);
       if (url.length <= 380000) return url;
@@ -1132,7 +1155,8 @@ function setup(root, options, onOrder) {
     }
     throw Error("Artwork is too large. Reduce its size or use a smaller photo.");
   }
-  $("order").onclick = () => {
+  $("order").onclick = async () => {
+    if (ordering) return;
     if (pendingUpload) {
       $("upload-error").textContent = "Wait for your photo to load.";
       return;
@@ -1143,19 +1167,35 @@ function setup(root, options, onOrder) {
       return;
     }
     $("upload-error").textContent = "";
+    ordering = true;
+    const panel = root.querySelector("aside");
+    panel.inert = true;
+    let previews = [];
     try {
-      motion?.settle();
-      const order = { ...pricing(), front: snapshot(0), back: snapshot(1) };
+      await initialView;
+      await dragging;
+      const order = pricing();
+      flushArtwork();
+      const views = [];
       for (const [i, d] of designs.entries()) {
-        if (d.img || d.graphic || d.text.trim()) {
-          if (i > 1) order[sides[i]] = snapshot(i);
+        const printed = d.img || d.graphic || d.text.trim();
+        if (i < 2 || printed) views.push([i, angles[i]]);
+        if (printed) {
           order[sides[i] + "Print"] = artwork(d);
           if (d.embroidered) (order.embroidery ??= {})[sides[i]] = true;
         }
       }
-      onOrder(order);
+      if (renderer) previews = await renderer.render("capture", { ...viewState(true), views });
+      for (const [n, [i]] of views.entries()) order[sides[i]] = snapshot(i, previews[n]);
+      if (stage.isConnected) onOrder(order);
     } catch (e) {
       $("upload-error").textContent = e.message;
+    } finally {
+      previews.forEach((pic) => pic.close?.());
+      panel.inert = false;
+      ordering = false;
+      pricing();
+      invalidate();
     }
   };
   choices("variant", teeSizes);

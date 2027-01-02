@@ -1,4 +1,5 @@
 import {build} from "esbuild";
+import {storefrontBuild} from "./storefront-build.mjs";
 import {readdir,readFile,mkdir,copyFile,writeFile} from "node:fs/promises";
 import {extname,sep} from "node:path";
 // Don't overwrite identical bundles while Windows has them open for preview.
@@ -19,6 +20,9 @@ for(const path of (await readdir("web",{recursive:true})).sort()){
  files["/"+path.split(sep).join("/")]=[type,bytes.toString("base64")];
 }
 for(const url of ["/admin.html","/index.html","/config.js","/firebase-web.js","/app.js","/admin.js"])if(!files[url])throw Error("Missing web file "+url);
+for(const [name,bytes] of Object.entries(await storefrontBuild())){
+ files["/"+name]=[formats[extname(name)],Buffer.from(bytes).toString("base64")];
+}
 await mkdir("dist/.openai",{recursive:true});
 await copyFile(".openai/hosting.json","dist/.openai/hosting.json");
 await build({

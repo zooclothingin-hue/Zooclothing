@@ -1,7 +1,26 @@
 import assert from "node:assert/strict";
+import {catalogPreview,rememberCatalog} from "../web/catalog-preview.js";
 import {normalizeContent,validateContent,DEFAULT_CONTENT} from "../web/content-model.mjs";
 const storage=()=>{const m=new Map();return {getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)}};
 globalThis.localStorage=storage();globalThis.sessionStorage=storage();
+{
+ const item={id:"test-01",name:"<Test tee>",status:"published",image:"assets/catalog.webp",tile:2,price:424242,stock:{M:19}};
+ rememberCatalog("example",[item,{...item,id:"test-02",status:"draft",name:"Private draft"}],false,1000);
+ const preview=catalogPreview("example",2000);
+ assert.match(preview,/&lt;Test tee&gt;/);
+ assert.match(preview,/#product\/test-01/);
+ assert.doesNotMatch(preview,/Private draft|424242|data-action|checkout/);
+ assert.doesNotMatch(localStorage.getItem("zoo-catalog-preview-v1:example"),/price|stock|Private draft/);
+ assert.equal(catalogPreview("other",2000),"");
+ assert.equal(catalogPreview("example",1000+15*60*1000),"");
+ rememberCatalog("example",[item],true);
+ assert.match(catalogPreview("example"),/Sample collection/);
+ rememberCatalog("example",[],false);
+ assert.equal(catalogPreview("example"),"");
+ localStorage.setItem("zoo-catalog-preview-v1:example","invalid");
+ assert.equal(catalogPreview("example"),"");
+ console.log("PASS: read-only catalogue previews exclude drafts, stock and prices, expire and tolerate invalid storage.");
+}
 globalThis.window={ZOO_CONFIG:{firebase:null},ZOO_ADMIN:false,addEventListener(){}};
 const shop=await import("../web/data.js?store");
 let shopperState,adminState;

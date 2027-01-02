@@ -9,8 +9,13 @@ export function connectFirebase(sdk,config,staff){
    isTokenAutoRefreshEnabled:true
   });
  }
+ // Keep Firebase's normal browser persistence order. The storefront only
+ // uses popup sign-in, so avoid preloading an auth iframe on every visit.
+ const auth=staff?sdk.getAuth(app):sdk.initializeAuth(app,{
+  persistence:[sdk.indexedDBLocalPersistence,sdk.browserLocalPersistence,sdk.browserSessionPersistence]
+ });
  return {
-  auth:sdk.getAuth(app),db:sdk.getDatabase(app,config.firebase.databaseURL),
+  auth,db:sdk.getDatabase(app,config.firebase.databaseURL),
   functions:sdk.getFunctions(app,config.functionsRegion||"asia-south1")
  };
 }
@@ -18,7 +23,7 @@ export function connectFirebase(sdk,config,staff){
 export async function googleLogin(sdk,auth,hint=""){
  const provider=new sdk.GoogleAuthProvider();
  provider.setCustomParameters(hint?{prompt:"select_account",login_hint:hint}:{prompt:"select_account"});
- return sdk.signInWithPopup(auth,provider);
+ return sdk.signInWithPopup(auth,provider,sdk.browserPopupRedirectResolver);
 }
 export function authError(e){
  const messages={

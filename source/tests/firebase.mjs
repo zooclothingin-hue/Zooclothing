@@ -20,9 +20,15 @@ const configFor=hostname=>{
 assert.equal(configFor("zooclothingin-hue.github.io").cloudinary.uploadPath,null);
 assert.equal(configFor("zoo-clothing-wear-your-vibe.feyrhea131072.chatgpt.site").cloudinary.uploadPath,"/api/photos");
 const sdk={
+ indexedDBLocalPersistence:"indexedDB",browserLocalPersistence:"local",browserSessionPersistence:"session",
+ browserPopupRedirectResolver:"popup",
+ initializeAuth(app,options){
+  assert.deepEqual(options,{persistence:["indexedDB","local","session"]});
+  return this.getAuth(app);
+ },
  initializeApp:(c,name)=>({name}),getAuth:app=>app.name,getDatabase:(app,url)=>url,getFunctions:(app,region)=>region,
  GoogleAuthProvider:class{setCustomParameters(params){this.params=params}},
- signInWithPopup:(app,provider)=>[app,provider.params]
+ signInWithPopup:(app,provider,resolver)=>{assert.equal(resolver,"popup");return [app,provider.params]}
 };
 const cfg={firebase:{databaseURL:"https://example.invalid"},functionsRegion:"asia-south1"};
 const shop=connectFirebase(sdk,cfg,false),admin=connectFirebase(sdk,cfg,true);
@@ -62,11 +68,20 @@ assert.equal(await checkPrivacy(shop.db,path=>path.includes("zooRules")?publicRe
 console.log("PASS: password-only admin sign-in, customer Google chooser, shopping lists and database privacy checks.");
 const root="https://example.invalid";
 const req=(path,opts)=>new Request(root+path,opts);
-for(const p of ["/","/index.html","/admin","/admin.html","/admin/","/client/","/firebase-web.js","/login.js","/firebase-session.mjs","/config.js"]){
+for(const p of ["/","/index.html","/admin","/admin.html","/admin/","/client/","/firebase-web.js","/login.js","/firebase-session.mjs","/config.js",
+ "/app.js","/store.css","/tee-worker.js","/tee-view.js","/tee-render.js","/tee-garment.js"]){
  const r=await worker.fetch(req(p),env);
  assert.equal(r.status,200,p);
  const content=await r.text();
  assert.ok(content.length>30);
+ if(p==="/index.html"){
+  assert.match(content,/rel="stylesheet" href="store\.css"/);
+  assert.equal(content.match(/rel="stylesheet"/g)?.length,1);
+ }
+ if(p==="/app.js"){
+  assert.match(content,/import\(["']\.\/tee-lab\.js["']\)/);
+  assert.match(content,/import\(["']\.\/firebase-web\.js["']\)/);
+ }
  for(const secret of [env.CLOUDINARY_KEY,env.CLOUDINARY_SECRET])assert.ok(!content.includes(secret));
 }
 for(const url of ["/.env","/worker/photos.js","/database.rules.json","/functions/index.js"])

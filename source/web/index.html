@@ -6,9 +6,22 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="base-uri 'self'; object-src 'none'">
 <meta name="theme-color" content="#0b0b0b"><title>ZOO Clothing — Wear Your Vibe</title>
-<link rel="preload" as="image" href="assets/hero.webp" fetchpriority="high">
-<link rel="modulepreload" href="data.js">
+<link rel="preload" as="image" href="assets/logo.webp" fetchpriority="high">
+<script>
+  const landing = location.hash.slice(1) || "home";
+  document.documentElement.dataset.landing = landing;
+  if (landing === "home" || landing === "tee-lab") {
+    const asset = document.createElement("link");
+    asset.rel = landing === "home" ? "preload" : "modulepreload";
+    if (landing === "home") asset.as = "image";
+    asset.href = landing === "home" ? "assets/hero.webp" : "tee-lab.js";
+    asset.fetchPriority = "high";
+    document.head.append(asset);
+  }
+</script>
+<link rel="modulepreload" href="app.js?v=tee4">
 <link rel="modulepreload" href="firebase-web.js" fetchpriority="low">
+<link rel="dns-prefetch" href="//zoo-clothing-default-rtdb.firebaseio.com">
 <link rel="icon" href="assets/logo.webp"><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="size-guide.css">
 <link rel="stylesheet" href="coverflow.css">
 <link rel="stylesheet" href="storefront.css">
@@ -18,12 +31,39 @@
 <link rel="stylesheet" href="responsive.css">
 <link rel="stylesheet" href="refine.css">
 <style>
+#welcome,#opening-lab{display:none}
+#app .opening-nav{display:flex;align-items:center;gap:18px;font-weight:600;font-size:14px}
+#app .opening-nav a{color:white;display:inline-flex;align-items:center;min-height:44px}
+@media(max-width:380px){#app .opening-nav{gap:12px;font-size:13px}}
+[data-landing="home"] #welcome,[data-landing="tee-lab"] #opening-lab{display:block}
+#opening-lab .tee-placeholder{place-items:start;padding:5%;font-size:26px;letter-spacing:-1px}
 #tee-lab{scroll-margin-top:80px;margin-bottom:clamp(40px,5vw,68px)}
 .tee-placeholder{min-height:650px;margin:auto 5%;display:grid;place-items:center;background:#eceee5}
 .tee-shortcut{margin-bottom:22px}
 @media(max-width:740px){.tee-placeholder{min-height:calc(565px + min(116vw,51svh))}}
 </style>
-<script src="config.js" defer></script><script type="module" src="app.js?v=tee3"></script>
+<script src="config.js" defer></script><script type="module" src="app.js?v=tee4"></script>
 </head>
-<body data-app="storefront"><a class="skip-link" href="#main">Skip to content</a><div id="app"><main class="catalogue-loading" aria-busy="true" aria-label="Loading products"><div class="placeholder-header"></div><section class="section"><div class="placeholder-title"></div><div class="grid"><div class="product-media"></div><div class="product-media"></div><div class="product-media"></div><div class="product-media"></div><div class="product-media"></div><div class="product-media"></div></div></section></main></div><div id="overlay"></div><div id="toast" role="status" aria-live="polite"></div><noscript>Enable JavaScript to shop ZOO Clothing.</noscript></body>
+<body data-app="storefront"><a class="skip-link" href="#main">Skip to content</a>
+<div id="app">
+  <!-- Show the public default artwork while the live catalogue connects. -->
+  <div id="welcome">
+    <div class="announcement">ZOO CLOTHING · WEAR YOUR VIBE</div>
+    <header class="header"><a class="logo" href="#home"><img src="assets/logo.webp" alt="ZOO Clothing"></a><nav class="opening-nav"><a href="#shop">Shop</a><a href="#tee-lab">Tee Lab</a><a href="#account">Account</a></nav></header>
+    <section class="hero">
+      <div class="hero-image" style="background-image:url(assets/hero.webp)"></div>
+      <div class="hero-copy">
+        <div class="eyebrow">ZOO Clothing / Collection</div>
+        <h1>WEAR YOUR<br><em>VIBE.</em></h1>
+        <p>Streetwear made for the way you move. Discover fresh silhouettes, everyday essentials and a style that's entirely yours.</p>
+        <a class="btn accent" href="#shop">Shop collection</a>
+      </div>
+    </section>
+  </div>
+  <div id="opening-lab">
+    <header class="header"><a class="logo" href="#home"><img src="assets/logo.webp" alt="ZOO Clothing"></a><nav class="opening-nav"><a href="#home">Home</a><a href="#shop">Shop</a><a href="#account">Account</a></nav></header>
+    <section id="tee-lab" aria-label="Tee Lab – custom T-shirts"><div class="tee-placeholder"><strong>TEE LAB</strong></div></section>
+  </div>
+</div>
+<div id="overlay"></div><div id="toast" role="status" aria-live="polite"></div><noscript>Enable JavaScript to shop ZOO Clothing.</noscript></body>
 </html>

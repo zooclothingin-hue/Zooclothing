@@ -1,4 +1,5 @@
 import {teeOptions,teeRecord,checkTee} from "./tee-options.js";
+import {rememberCatalog} from "./catalog-preview.js";
 import {ownerEmail,isOwner} from "./owner.mjs";
 import {reserveStock} from "./inventory.mjs";
 import {connectFirebase,googleLogin,authError,cleanList,mergeList,checkSdkPrivacy} from "./firebase-session.mjs";
@@ -119,20 +120,39 @@ const report=()=>{
 const subscribe=(path,prop,transform=v=>v||{},privateSession=null)=>api.onValue(typeof path==="string"?api.ref(db,path):path,snap=>{
  if(privateSession!==null&&privateSession!==generation)return;
  issues.delete(prop);
- if(prop==="catalog"){remote.catalogLoading=false;clearTimeout(timeout)}
  remote[prop]=transform(snap.val());
  report();
 },()=>{
  if(privateSession!==null&&privateSession!==generation)return;
- if(prop==="catalog")remote.catalogLoading=false;
  remote[prop]=transform(null);
  issues.add(prop);
  report();
 });
 let timeout;
+// Start only the public listing with the rules probes, on the same App
+// Check-enabled connection. Buffer the snapshot until both probes succeed.
+let pendingCatalog=null;
+function applyCatalog(catalog){
+ if(!privateReady){pendingCatalog={catalog};return}
+ clearTimeout(timeout);
+ remote.catalogLoading=false;
+ remote.catalog=catalog||{};
+ if(catalog===undefined)issues.add("catalog");
+ else{
+  issues.delete("catalog");
+  if(!adminSurface){
+   const sample=!Object.keys(remote.catalog).length;
+   rememberCatalog(cfg.firebase.projectId,sample?sampleProducts():remote.catalog,sample);
+  }
+ }
+ report();
+}
+const stopCatalog=api.onValue(api.ref(db,"store/catalog"),
+ snap=>applyCatalog(snap.val()),()=>applyCatalog(undefined));
 const privacy=checkSdkPrivacy(api,db).then(ok=>{
  privateReady=ok;
  if(!ok){
+  stopCatalog();pendingCatalog=null;
   issues.add("privacy");remote.catalogLoading=false;report();return;
  }
  timeout=setTimeout(()=>{
@@ -140,10 +160,11 @@ const privacy=checkSdkPrivacy(api,db).then(ok=>{
 },5000);
 subscribe("teeOptions","teeOptions",v=>v);
 subscribe("store/published","published",v=>normalizeContent(v));
-subscribe("store/catalog","catalog");
 subscribe("store/commerce","commerce");
 subscribe("store/zones","zones");
 subscribe("store/reviews","reviews");
+ if(pendingCatalog)applyCatalog(pendingCatalog.catalog);
+ pendingCatalog=null;
 });
 api.onAuthStateChanged(auth,async u=>{
  const session=++generation;

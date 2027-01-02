@@ -1,4 +1,5 @@
 import {collections,recentViews} from "./recommendations.js";
+import {catalogPreview} from "./catalog-preview.js";
 if(new URLSearchParams(location.search).get("vitals")==="1")import("./vitals.js");
 import {teeOptions,teeCheckout,checkTee} from "./tee-options.js";
 import {focusableElements,labelScrollRegions} from "./accessibility.mjs";
@@ -565,7 +566,9 @@ function nearView(host,load){
   if(!entries.some(entry=>entry.isIntersecting))return;
   observer.disconnect();
   if(host.isConnected)load();
- },{rootMargin:"280px 0px"});
+ // A direct visit to the editor starts just below the sticky header.
+ // Wait for an upward scroll before mounting the rail above it.
+ },{rootMargin:nav()==="tee-lab"?"-200px 0px 280px":"280px 0px"});
  observer.observe(host);
  return ()=>observer.disconnect();
 }
@@ -617,7 +620,7 @@ function setupLookbook(){
  const observer=new IntersectionObserver(entries=>{
   if(!entries.some(entry=>entry.isIntersecting))return;
   observer.disconnect();load();
- },{rootMargin:"700px 0px"});
+ },{rootMargin:"160px 0px"});
  observer.observe(host);
  releaseLookbook=()=>observer.disconnect();
 }
@@ -641,7 +644,17 @@ function enterHomeSection(section){
  }
  setTimeout(stop,2400);
 }
-function render(){const page=nav();if(placingOrder&&checkingOut()&&$("#checkout-form"))return;stopMotion?.();stopMotion=null;carousel?.dispose();carousel=null;releaseRail?.();releaseRail=null;releaseLookbook?.();releaseLookbook=null;orderButton?.dispose();orderButton=null;if(page==="admin"&&!previewMode){location.replace("admin.html");return}const c=content();document.documentElement.style.setProperty("--olive",/^#[0-9a-f]{6}$/i.test(c.accent)?c.accent:"#c8d0a3");document.title=c.seoTitle;document.querySelector('meta[name="description"]')?.setAttribute("content",c.seoDescription);if(!ready){$("#app").innerHTML=skeleton();return}if(error){$("#app").innerHTML='<main class="section"><h1>Connection unavailable</h1><p>'+esc(error)+'</p>'+btn("Retry","reload","btn")+'</main>';return}
+function render(){const page=nav();if(placingOrder&&checkingOut()&&$("#checkout-form"))return;stopMotion?.();stopMotion=null;carousel?.dispose();carousel=null;releaseRail?.();releaseRail=null;releaseLookbook?.();releaseLookbook=null;orderButton?.dispose();orderButton=null;if(page==="admin"&&!previewMode){location.replace("admin.html");return}const c=content();document.documentElement.style.setProperty("--olive",/^#[0-9a-f]{6}$/i.test(c.accent)?c.accent:"#c8d0a3");document.title=c.seoTitle;document.querySelector('meta[name="description"]')?.setAttribute("content",c.seoDescription);if(!ready){
+  if(page===document.documentElement.dataset.landing&&$("#welcome")&&["home","tee-lab"].includes(page))return;
+  if(!D.isDemo()&&page==="shop"&&filter==="All"&&!search&&!Object.keys(facets).length){
+   const preview=catalogPreview(window.ZOO_CONFIG?.firebase?.projectId);
+   if(preview){
+    $("#app").innerHTML=header()+preview+mobileTabs("shop",false);
+    return;
+   }
+  }
+  $("#app").innerHTML=skeleton();return;
+ }if(error){$("#app").innerHTML='<main class="section"><h1>Connection unavailable</h1><p>'+esc(error)+'</p>'+btn("Retry","reload","btn")+'</main>';return}
  const existing=checkingOut()&&previousPage===page?$("#checkout-form"):null;
  const draft=existing&&existing.dataset.owner===user?.uid?new FormData(existing):null;
  const views={"tee-checkout":customCheckout,home,shop,combo:comboPage,wishlist:wishlistPage,account,orders:()=>account(true),checkout,buy:checkout,
@@ -1006,6 +1019,10 @@ window.addEventListener("hashchange",()=>{
  // Reset the old page before replacing it. Scrolling after render forces
  // synchronous layout of the entire new collection on every navigation.
  window.scrollTo({top:0,behavior:"instant"});
+ if(!ready&&$("#welcome")&&["home","tee-lab"].includes(nav())){
+  document.documentElement.dataset.landing=nav();
+  if(nav()==="tee-lab")setupTeeLab();
+ }
  $(".refine-sheet[open]")?.close();
  overlay=null;
  document.body.style.overflow="";
@@ -1041,6 +1058,7 @@ function paintData(){
     document.activeElement?.closest("#auth-form,#reset-form,#address-form,#search"))return;
  render();
 }
+if(nav()==="tee-lab")setupTeeLab();
 render();D.init(d=>{
  const sourceChanged=d.catalogPreview!==state.catalogPreview||d.catalogLoading!==state.catalogLoading;
  state={...state,...d};

@@ -8,7 +8,46 @@ import {quote} from "../web/commerce.mjs";
 import {money} from "../web/ui.js";
 import {collections,recentViews} from "../web/recommendations.js";
 import {garmentMotion,lettering} from "../web/tee-fabric.js";
+import {artworkHistory,drawPhoto,newLayer,position} from "../web/tee-art.js";
+import {torso} from "../web/tee-garment.js";
 import {teePreview,checkTee,teeOptions} from "../web/tee-options.js";
+{
+ const calls=[];
+ const ctx={translate(){},rotate(){},scale(){},beginPath(){},arc(){},clip(){calls.push("clip")},drawImage(...args){calls.push(args)}};
+ const side={photo:newLayer(),type:newLayer(),img:{width:900,height:500},aspect:1.5};
+ const history=artworkHistory();
+ history.record(side);
+ Object.assign(side.photo,{mask:"Circle",crop:200,focusX:100,focusY:0,opacity:65,flipX:true});
+ drawPhoto(ctx,side);
+ assert.equal(ctx.globalAlpha,.65);
+ assert.equal(calls[0],"clip");
+ assert.deepEqual(calls[1].slice(1,5),[650,0,250,250]);
+ history.record(side,"drag");
+ side.photo.x=25;
+ history.record(side,"drag");
+ side.photo.x=10;
+ history.restore(side,false);
+ assert.equal(side.photo.x,50);
+ assert.equal(side.photo.mask,"Circle");
+ history.restore(side,false);
+ assert.equal(side.photo.mask,"Original");
+ history.restore(side,true);
+ assert.equal(side.photo.flipX,true);
+ history.record(side);
+ assert.equal(history.canRedo,false);
+ for(const aspect of [1,1.5])for(const rotation of [-180,-90,-45,0,45,90,180]){
+   const pose={...newLayer(),x:100,y:0,size:125,rotation};
+   position(ctx,pose,550,550,aspect);
+   assert.ok(pose.box.dx>0 && pose.box.dy>0);
+   assert.ok(pose.box.x<=919 && pose.box.y>=140);
+ }
+ for (const face of [-1,1])for(let i=0;i<=100;i++){
+   const p=torso(i/100,0,face);
+   assert.ok(p.every(Number.isFinite));
+   assert.ok(p[1]>torso(i/100,1,face)[1]);
+ }
+ console.log("PASS: garment contours, photo cropping, rotated bounds, undo, redo and drag grouping.");
+}
 {
  const points={array:new Float32Array([0,1.3,0, .9,-1.42,.1])};
  const shirt={children:[{geometry:{getAttribute:()=>points,computeVertexNormals(){}}}]};
